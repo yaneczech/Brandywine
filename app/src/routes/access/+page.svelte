@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import type { ActionData, PageData } from './$types';
-	import { IconArrowRight, IconLock } from '$lib/icons';
+	import { IconArrowRight, IconLink, IconLock } from '$lib/icons';
 
 	const { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -29,26 +29,43 @@
 			<div class="brand-mark" aria-hidden="true">{data.brand.name.slice(0, 1)}</div>
 		{/if}
 
-		<div class="lock-icon"><IconLock size={20} stroke={1.8} /></div>
-		<h1 id="access-title">{m.access_title({}, { locale })}</h1>
-		<p>{m.access_sub({ name: data.brand.name }, { locale })}</p>
+		{#if data.mode === 'token'}
+			<div class="lock-icon"><IconLink size={20} stroke={1.8} /></div>
+			<h1 id="access-title">
+				{data.linkProblem === 'expired'
+					? m.access_link_expired_title({}, { locale })
+					: data.linkProblem === 'invalid'
+						? m.access_link_invalid_title({}, { locale })
+						: m.access_link_title({}, { locale })}
+			</h1>
+			<p>
+				{data.linkProblem
+					? m.access_link_problem_sub({ name: data.brand.name }, { locale })
+					: m.access_link_sub({ name: data.brand.name }, { locale })}
+			</p>
+			<a class="button" href={data.signInHref}>{m.access_link_sign_in({}, { locale })} <IconArrowRight size={16} stroke={2} /></a>
+		{:else}
+			<div class="lock-icon"><IconLock size={20} stroke={1.8} /></div>
+			<h1 id="access-title">{m.access_title({}, { locale })}</h1>
+			<p>{m.access_sub({ name: data.brand.name }, { locale })}</p>
 
-		{#if form?.error}
-			<div class="error" role="alert">{form.error}</div>
+			{#if form?.error}
+				<div class="error" role="alert">{form.error}</div>
+			{/if}
+
+			<form method="POST">
+				<input type="hidden" name="returnTo" value={form?.returnTo ?? data.returnTo} />
+				<label for="manual-password">{m.access_password({}, { locale })}</label>
+				<input
+					id="manual-password"
+					name="password"
+					type="password"
+					required
+					autocomplete="current-password"
+				/>
+				<button type="submit">{m.access_submit({}, { locale })} <IconArrowRight size={16} stroke={2} /></button>
+			</form>
 		{/if}
-
-		<form method="POST">
-			<input type="hidden" name="returnTo" value={form?.returnTo ?? data.returnTo} />
-			<label for="manual-password">{m.access_password({}, { locale })}</label>
-			<input
-				id="manual-password"
-				name="password"
-				type="password"
-				required
-				autocomplete="current-password"
-			/>
-			<button type="submit">{m.access_submit({}, { locale })} <IconArrowRight size={16} stroke={2} /></button>
-		</form>
 	</section>
 </main>
 
@@ -78,8 +95,8 @@
 	label { font-size: var(--text-sm); font-weight: 600; }
 	input { width: 100%; height: 46px; border: 1px solid #d7d4ce; border-radius: var(--radius-lg); padding: 0 13px; font: inherit; outline: none; }
 	input:focus { border-color: var(--access-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--access-accent) 16%, transparent); }
-	button { height: 46px; margin-top: 5px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: var(--radius-lg); background: var(--access-accent); color: white; font: inherit; font-weight: 500; cursor: pointer; }
-	button:hover { filter: brightness(.94); }
+	button, .button { height: 46px; text-decoration: none; margin-top: 5px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: var(--radius-lg); background: var(--access-accent); color: white; font: inherit; font-weight: 500; cursor: pointer; }
+	button:hover, .button:hover { filter: brightness(.94); }
 	.error { margin-bottom: 14px; padding: 10px 12px; border-radius: var(--radius); background: var(--color-danger-subtle); color: var(--color-danger); font-size: var(--text-base); }
 	@media (max-width: 520px) { .access-card { padding: 28px 22px; } }
 </style>

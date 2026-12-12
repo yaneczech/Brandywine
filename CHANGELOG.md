@@ -8,6 +8,13 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Added
 
+- Share links for the manual's "Secret link" access mode: named links that
+  expire after 7, 30 or 90 days, on a chosen date or never, shown once when
+  created, revocable at once and listed with their use (Brand → Access).
+  Only a hash of each link is stored (migration 0033)
+- Rate limiting for sign-in, password reset, magic links, the manual
+  password and share links, counted in Redis with an in-process fallback;
+  `RATE_LIMIT=off` turns it off for local testing
 - One-line installer (`install.sh`) and an interactive `./brandywine install`
   wizard: checks the machine, asks for a domain or local use, checks DNS and
   ports, optionally sets up e-mail, generates secrets and starts everything
@@ -52,6 +59,8 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Fixed
 
+- The app saw every visitor behind Caddy as one address; it now reads the
+  client address from `X-Forwarded-For` (`ADDRESS_HEADER`, `XFF_DEPTH`)
 - The page editor's "View" link opened a missing page
 - Colours of different palettes appeared in a different order on each load
 - Image fields could show a "broken image" placeholder left over from another

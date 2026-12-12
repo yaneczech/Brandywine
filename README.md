@@ -55,7 +55,8 @@ Create a public-facing manual that feels like a real product, not a document dum
   typography presets, brand fonts for headings and text, corner radius
 - Chapter numbering, table of contents, search, card covers generated from the
   content, subpages before or after the page content
-- Public, password-protected and e-mail-allowlisted manuals
+- Public, password-protected, e-mail-allowlisted and link-shared manuals,
+  with expiring share links you can revoke at any time
 - A manual audit that finds empty blocks, missing alt text, broken files and
   unreadable colour combinations before you share
 - Markdown export, `llms.txt` and a read-only MCP server, so AI tools follow

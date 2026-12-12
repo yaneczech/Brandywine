@@ -9,6 +9,7 @@ import {
 	MANUAL_ACCESS_COOKIE
 } from '$server/manual-access';
 import { withoutManualSecrets } from '$server/brand-settings';
+import { hasActiveManualShareGrant } from '$server/share-links';
 import { loadManualFonts } from '$server/manual-fonts';
 
 export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
@@ -33,7 +34,11 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 			error(403, 'This email address is not allowed to view the manual');
 		}
 	} else if (mode === 'token') {
-		if (!locals.user) error(403, 'Access restricted');
+		// Signed-in users of any role, or visitors who opened an active share link
+		if (!locals.user && !(await hasActiveManualShareGrant(cookies))) {
+			const returnTo = encodeURIComponent(`${url.pathname}${url.search}`);
+			redirect(302, `/access?return=${returnTo}`);
+		}
 	}
 
 	// ── Page tree for sidebar ───────────────────────────────────────────────

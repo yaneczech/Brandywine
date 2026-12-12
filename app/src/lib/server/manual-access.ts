@@ -54,16 +54,23 @@ type AccessSettings = {
 type AccessUser = { role: string; email: string } | null | undefined;
 
 /**
- * Whether the current request may read manual content outside the page
- * layout (uploaded files, generated downloads). Mirrors the manual layout guard;
- * maintainers always pass.
+ * Whether the current request may read the manual. The manual layout and the
+ * download endpoints share it; maintainers always pass. `shareLinkGranted` is
+ * whether the request holds a grant for an active share link (see
+ * `$server/share-links`), which the `token` mode requires from visitors who
+ * are not signed in.
  */
-export function hasManualViewAccess(settings: AccessSettings, user: AccessUser, accessCookie: string | undefined): boolean {
+export function hasManualViewAccess(
+	settings: AccessSettings,
+	user: AccessUser,
+	accessCookie: string | undefined,
+	shareLinkGranted = false
+): boolean {
 	if (user && (user.role === 'admin' || user.role === 'editor')) return true;
 	const mode = settings?.accessMode ?? 'public';
 	if (mode === 'password') return hasManualAccessGrant(accessCookie, settings?.accessPassword ?? null);
 	if (mode === 'email_whitelist') return Boolean(user && isEmailAllowed(user.email, settings?.emailWhitelist));
-	if (mode === 'token') return Boolean(user);
+	if (mode === 'token') return Boolean(user) || shareLinkGranted;
 	return true;
 }
 

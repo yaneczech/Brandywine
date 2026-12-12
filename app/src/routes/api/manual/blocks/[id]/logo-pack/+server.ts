@@ -13,7 +13,7 @@ import { env } from '$env/dynamic/private';
 import { db } from '$db';
 import { brandSettings, manualBlocks, manualPages } from '$db/schema';
 import { eq } from 'drizzle-orm';
-import { hasManualViewAccess, MANUAL_ACCESS_COOKIE } from '$server/manual-access';
+import { canViewManual } from '$server/share-links';
 import { createZip, type ZipEntry } from '$server/zip';
 import { padSvg, svgBox } from '$lib/manual/svg-pad';
 
@@ -67,7 +67,7 @@ export const GET: RequestHandler = async ({ params, url, locals, cookies }) => {
 	}
 
 	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
-	if (!hasManualViewAccess(settings, locals.user, cookies.get(MANUAL_ACCESS_COOKIE))) {
+	if (!(await canViewManual(settings, locals.user, cookies))) {
 		error(403, 'Manual access required');
 	}
 

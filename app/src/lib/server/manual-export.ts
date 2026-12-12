@@ -13,13 +13,13 @@ import {
 } from '$db/schema';
 import { asc, eq } from 'drizzle-orm';
 import { sanitizeRichHtml } from '$lib/utils/sanitize-rich-html';
-import { hasManualViewAccess, MANUAL_ACCESS_COOKIE } from '$server/manual-access';
+import { canViewManual } from '$server/share-links';
 import type { Cookies } from '@sveltejs/kit';
 
 /** Same gate as the public manual, for endpoints outside the manual layout. */
 export async function canReadManual(user: App.Locals['user'], cookies: Cookies): Promise<boolean> {
 	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
-	return hasManualViewAccess(settings, user, cookies.get(MANUAL_ACCESS_COOKIE));
+	return canViewManual(settings, user, cookies);
 }
 
 type Page = typeof manualPages.$inferSelect;

@@ -11,6 +11,7 @@
 		IconExternalLink,
 		IconFolder,
 		IconGlobe,
+		IconLink,
 		IconLock,
 		IconPalette,
 		IconPhoto,
@@ -25,6 +26,7 @@
 	} from '$lib/icons';
 	import ManualThemeColorField from '$lib/components/admin/ManualThemeColorField.svelte';
 	import AssetPickerModal from '$lib/components/admin/AssetPickerModal.svelte';
+	import ShareLinksManager from '$lib/components/admin/ShareLinksManager.svelte';
 	import { generateShades, contrastRatio } from '$lib/utils/colors';
 
 	const { data }: { data: PageData } = $props();
@@ -77,6 +79,7 @@
 	let originalString = $state(JSON.stringify($state.snapshot(s)));
 	// svelte-ignore state_referenced_locally
 	let originalWhitelist = $state((s.emailWhitelist ?? []).join('\n'));
+	const savedAccessMode = $derived((JSON.parse(originalString) as { accessMode?: string }).accessMode);
 	const isDirty = $derived(JSON.stringify(s) !== originalString || accessPassword.trim() !== '' || whitelistText !== originalWhitelist);
 	const manualLanguage = $derived((s.defaultLanguage === 'cs' ? 'cs' : 'en') as 'cs' | 'en');
 	const themeDefaults = {
@@ -845,6 +848,11 @@
 						<strong>{modeLabel('email_whitelist')}</strong>
 						<span>{m.brand_approved_users()}</span>
 					</button>
+					<button type="button" class:active={s.accessMode === 'token'} onclick={() => (s.accessMode = 'token')}>
+						<IconLink size={18} stroke={1.75} />
+						<strong>{modeLabel('token')}</strong>
+						<span>{m.brand_secret_links_card()}</span>
+					</button>
 				</div>
 				<div class="access-note">
 					<strong>{modeLabel(s.accessMode)}</strong>
@@ -868,10 +876,7 @@
 					</label>
 				{/if}
 				{#if s.accessMode === 'token'}
-					<div class="warning-note">
-						<IconAlertTriangle size={15} stroke={2} />
-						{m.brand_secret_link_access_not()}
-					</div>
+					<ShareLinksManager initialLinks={data.shareLinks} modeSaved={savedAccessMode === 'token'} />
 				{/if}
 			</div>
 		</section>
@@ -1201,7 +1206,7 @@
 	.switch-row input { margin-top: .15rem; }
 	.switch-row strong, .switch-row small { display: block; }
 	.switch-row small { color: var(--color-muted); margin-top: .15rem; }
-	.access-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.access-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 	.access-grid button { min-height: 104px; padding: 12px; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; }
 	.access-grid strong { font-size: var(--text-base); color: inherit; }
 	.access-grid span { color: var(--color-muted); font-size: var(--text-xs); }

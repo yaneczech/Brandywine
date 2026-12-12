@@ -17,16 +17,16 @@ open an issue to discuss an item or propose a new one.
 - Colours, palettes, gradients, shades, contrast checks, token and format
   exports; typography with font files and text styles
 - Asset library with folders, tags, previews and background conversions
-- Roles (admin, editor, member), password and e-mail-allowlist manual access,
-  magic links
+- Roles (admin, editor, member), password, e-mail-allowlist and share-link
+  manual access with expiring, revocable links; magic links
+- Rate limiting for sign-in, password reset, magic links, the manual password
+  and share links
 - Extension points: block and module registries, compiled plugins, runtime
   plugins installed from a zip, events and signed webhooks
 - Self-hosting CLI: install, doctor, backup, restore, update
 
 ## Milestone A — Release foundation
 
-- Finish every manual access mode end to end, including token share links
-- Rate limiting for sign-in, password reset, magic links and share links
 - Upload pipeline states (`processing / ready / failed`), retries and visible
   errors instead of silent queue failures
 - Safer handling of SVG and PDF uploads, upload limits, optional virus scan

@@ -10,5 +10,7 @@ export default defineConfig({
 		reuseExistingServer: !process.env.CI
 	},
 	testDir: 'tests/e2e',
+	// Tests change instance-wide settings (such as the manual access mode)
+	workers: 1,
 	testMatch: '**/*.test.ts'
 });

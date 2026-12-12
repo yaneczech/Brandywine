@@ -12,6 +12,7 @@ import {
 } from '$db/schema';
 import { count, eq, asc } from 'drizzle-orm';
 import { withoutManualPassword } from '$server/brand-settings';
+import { listManualShareLinks } from '$server/share-links';
 
 const DEFAULTS = {
 	systemName: 'Brandywine',
@@ -50,7 +51,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		[{ value: publishedPageCount }],
 		brandColors,
 		brandPalettes,
-		brandFonts
+		brandFonts,
+		shareLinks
 	] = await Promise.all([
 		db.select().from(brandSettings).where(eq(brandSettings.id, 1)),
 		db.select({ value: count() }).from(colors),
@@ -63,7 +65,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.from(colors).orderBy(asc(colors.order), asc(colors.name)),
 		db.select({ id: colorPalettes.id, name: colorPalettes.name }).from(colorPalettes).orderBy(asc(colorPalettes.order)),
 		db.select({ id: typographyFonts.id, name: typographyFonts.name, role: typographyFonts.role })
-			.from(typographyFonts).orderBy(asc(typographyFonts.order), asc(typographyFonts.name))
+			.from(typographyFonts).orderBy(asc(typographyFonts.order), asc(typographyFonts.name)),
+		listManualShareLinks()
 	]);
 
 	const resolvedSettings = settings ?? DEFAULTS;
@@ -76,6 +79,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		health: { colorCount, fontCount, styleCount, assetCount, manualPageCount, publishedPageCount },
 		brandColors,
 		brandPalettes,
-		brandFonts
+		brandFonts,
+		shareLinks
 	};
 };
