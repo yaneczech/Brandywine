@@ -6,6 +6,10 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+## [0.1.0] - 2026-09-27
+
+First public release.
+
 ### Added
 
 - One-line installer (`install.sh`) and an interactive `./brandywine install`
@@ -59,3 +63,5 @@ releases may include breaking changes, listed under **Changed**.
 - Development servers leaked database connections on hot reload
 - The worker's path guard used a different default upload folder than the
   rest of the worker
+
+[0.1.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.1.0
