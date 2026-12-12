@@ -5,8 +5,12 @@ import { manualPages, manualBlocks, colors, colorPalettes, typographyFonts, typo
 import { eq, asc, inArray, and } from 'drizzle-orm';
 import { pagePreviews } from '$server/page-previews';
 import { renderRuntimeBlocks } from '$server/runtime-plugins';
+import { guardManualAccess } from '$server/manual-guard';
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async (event) => {
+	const { params } = event;
+	await guardManualAccess(event);
+
 	// slug = 'loga' or 'loga/pouziti' etc.
 	const segments = params.slug.split('/').filter(Boolean);
 

@@ -52,8 +52,15 @@ test.describe('manual share links', () => {
 		expect(listed).toMatchObject({ status: 'active', useCount: 1 });
 		expect(JSON.stringify(list)).not.toContain(sharePath.slice(3));
 
+		// Client-side navigation only reruns the page load; it must be gated too
+		const pageOnly = '/__data.json?x-sveltekit-invalidated=001';
+		expect((await (await page.request.get(pageOnly)).json()).type).toBe('data');
+
 		// Revoking locks out the visitor who already opened it
 		expect((await admin.delete(`/api/share-links/${link.id}`)).ok()).toBe(true);
+		const revoked = await (await page.request.get(pageOnly)).json();
+		expect(revoked).toMatchObject({ type: 'redirect' });
+		expect(revoked.location).toMatch(/^\/access\?return=/);
 		await page.goto('/');
 		await expect(page).toHaveURL(/\/access\?return=/);
 

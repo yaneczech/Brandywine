@@ -5,8 +5,11 @@ import { eq, asc, and } from 'drizzle-orm';
 import { isLandingBlockVisible } from '$lib/blocks';
 import { pagePreviews } from '$server/page-previews';
 import { renderRuntimeBlocks } from '$server/runtime-plugins';
+import { guardManualAccess } from '$server/manual-guard';
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async (event) => {
+	await guardManualAccess(event);
+
 	// Landing page lookup and the page tree are independent — run in parallel
 	const [[landing], pages] = await Promise.all([
 		db
