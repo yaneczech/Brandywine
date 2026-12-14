@@ -27,3 +27,10 @@ New languages appear in Localization and Brand Settings after rebuilding with th
 data. The catalogue lists entries that have a matching rule file in the bundle. Rule sets
 that share a language are selected in Typography, where the manual can also set exceptions.
 The catalogue controls typesetting coverage. Interface translations are maintained separately.
+
+
+The public typesetting block uses the original rule names, descriptions and
+example pairs supplied by this dataset, including when a description is in
+English for a non-English rule set. It selects a short list of frequently
+useful rules by stable rule ID from the active set and presents the remaining
+rules in a separate expandable list. Both lists respect disabled rules.

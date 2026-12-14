@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
-	import { readerRules, viewLocale, exampleText, TYPOFIX_PROJECT, type TypofixRulesView, type TypofixViewRule } from '$lib/typofix/view';
+	import { readerRules, viewLocale, TYPOFIX_PROJECT, type TypofixRulesView, type TypofixViewRule } from '$lib/typofix/view';
 
 	const { block, data }: BlockRenderProps = $props();
 	const views = $derived(data.typofixRules?.[block.id] ?? []);
+
+	type Labels = Pick<(typeof TEXT)['en'] | (typeof TEXT)['cs'], 'before' | 'after' | 'example'>;
 
 	const TEXT = {
 		en: {
@@ -14,12 +16,12 @@
 			intro: 'Use these conventions in everyday text. Keep code, addresses and file names as written.',
 			featured: 'Everyday typesetting',
 			exceptions: 'Keep these as written',
-			before: 'Before', after: 'After',
-			more: 'More rules from Typofix',
+			before: 'Before', after: 'After', example: 'Example',
+			more: (count: number) => `More rules from Typofix (${count})`,
 			details: 'About these rules',
 			set: 'Rule set', disabled: 'Rules switched off', unavailableRules: 'Rules unavailable here',
 			source: 'Rule source', license: 'Licence', team: 'Typofix team · Project leads',
-			adaptation: 'The source files are unchanged. This guide uses the selected rule set and any exceptions set by the brand.',
+			adaptation: 'Rule descriptions and examples come from Typofix and retain their original wording. This guide uses the selected rule set and any exceptions set by the brand.',
 			missing: 'This rule set has no active rules.',
 		},
 		cs: {
@@ -30,12 +32,12 @@
 			intro: 'Těmito pravidly se řiďte při psaní běžného textu. Kód, adresy a názvy souborů ponechte tak, jak jsou.',
 			featured: 'Sazba běžného textu',
 			exceptions: 'Ponechte v tomto zápisu',
-			before: 'Před úpravou', after: 'Po úpravě',
-			more: 'Další pravidla z Typofixu',
+			before: 'Před úpravou', after: 'Po úpravě', example: 'Příklad',
+			more: (count: number) => `Další pravidla z Typofixu (${count})`,
 			details: 'O pravidlech',
 			set: 'Sada pravidel', disabled: 'Vypnutá pravidla', unavailableRules: 'Nedostupná pravidla',
 			source: 'Zdroj pravidel', license: 'Licence', team: 'Tým Typofix · Hlavní řešitelé',
-			adaptation: 'Zdrojové soubory přebíráme beze změny. Přehled se řídí vybranou sadou pravidel a výjimkami značky.',
+			adaptation: 'Zdrojové soubory přebíráme beze změny. Popisy i příklady zůstávají v původním znění Typofixu. Přehled se řídí vybranou sadou a výjimkami značky.',
 			missing: 'V této sadě nejsou žádná aktivní pravidla.',
 		},
 	} as const;
@@ -50,13 +52,24 @@
 	const aboutViews = $derived(views.filter((view) => view.variant || view.disabled.length || view.unavailable.length));
 </script>
 
-{#snippet example(sample: NonNullable<TypofixViewRule['example']>, t: (typeof TEXT)['en'] | (typeof TEXT)['cs'])}
+{#snippet example(sample: TypofixViewRule['examples'][number], t: Labels)}
 	{#if sample.before !== sample.after}
 		<dl class="examples">
 			<div><dt>{t.before}</dt><dd>{sample.before}</dd></div>
 			<div><dt>{t.after}</dt><dd>{sample.after}</dd></div>
 		</dl>
+	{:else if sample.before}
+		<dl class="examples">
+			<div><dt>{t.example}</dt><dd>{sample.before}</dd></div>
+		</dl>
 	{/if}
+{/snippet}
+
+{#snippet ruleText(rule: TypofixViewRule, t: Labels)}
+	{#if rule.description && rule.description !== rule.name}<p>{rule.description}</p>{/if}
+	{#each rule.examples as sample (sample)}
+		{@render example(sample, t)}
+	{/each}
 {/snippet}
 
 {#snippet body(view: TypofixRulesView, index: number)}
@@ -80,13 +93,9 @@
 				<h3 id="tf-rules-{key}">{t.featured}</h3>
 				<ul class="rule-list">
 					{#each rules.featured as rule (rule.id)}
-						{@const sample = rule.reader?.example ?? rule.example}
 						<li>
-							<h4>{rule.reader?.title ?? rule.name}</h4>
-							{#if rule.reader || (rule.description && rule.description !== rule.name)}
-								<p>{rule.reader?.instruction ?? rule.description}</p>
-							{/if}
-							{#if sample}{@render example(sample, t)}{/if}
+							<h4>{rule.name}</h4>
+							{@render ruleText(rule, t)}
 						</li>
 					{/each}
 				</ul>
@@ -94,15 +103,12 @@
 		{/if}
 		{#if rules.remaining.length}
 			<details>
-				<summary>{t.more}</summary>
+				<summary>{t.more(rules.remaining.length)}</summary>
 				<ul class="rule-list reference">
 					{#each rules.remaining as rule (rule.id)}
 						<li>
 							<strong>{rule.name}</strong>
-							{#if rule.description && rule.description !== rule.name}<p>{rule.description}</p>{/if}
-							{#if rule.example && rule.example.before !== rule.example.after}
-								<p class="raw-example">{exampleText(rule.example.before)} → {exampleText(rule.example.after)}</p>
-							{/if}
+							{@render ruleText(rule, t)}
 						</li>
 					{/each}
 				</ul>
@@ -163,7 +169,6 @@
 	.exceptions ul { margin: 4px 0 0; padding-inline-start: 1.15em; }
 	summary { cursor: pointer; min-height: 44px; align-content: center; }
 	.reference { font-size: var(--text-sm); }
-	.raw-example { color: var(--manual-muted); }
 	footer { padding-top: 12px; border-top: 1px solid var(--manual-border); color: var(--manual-muted); font-size: var(--text-sm); }
 	footer p + p { margin-top: 4px; }
 	footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -5,7 +5,7 @@
  * never the compiled expressions, replacement templates or runtime error text.
  * The server builds it from `TypofixContext` (see `$lib/server/typofix`).
  */
-import { describeInvisibles, isLanguageCode, type TypofixMode } from './shared';
+import { isLanguageCode, type TypofixMode } from './shared';
 
 export const TYPOFIX_PROJECT = {
 	leadResearchers: 'Filip Blažek · Radek Sidun',
@@ -23,7 +23,7 @@ export type TypofixViewRule = {
 	category: string[];
 	/** warning = points out a problem only; automatic = safe to apply; review = apply after review */
 	application: 'warning' | 'automatic' | 'review';
-	example: { before: string; after: string } | null;
+	examples: { before: string; after: string }[];
 };
 
 export type TypofixRulesView = {
@@ -67,45 +67,26 @@ export function viewLocale(language: string): 'en' | 'cs' {
 	return language.toLowerCase().split('-')[0] === 'cs' ? 'cs' : 'en';
 }
 
-/** Makes invisible spaces and line breaks in an example visible (same notation as the Markdown export). */
-export function exampleText(value: string): string {
-	return describeInvisibles(value).replace(/\n/g, ' ⏎ ');
-}
+/** Preferred Typofix rule IDs by topic, in reading order. IDs alone carry no wording. */
+const EVERYDAY_TOPICS: readonly (readonly number[])[] = [
+	[6, 17, 32, 33, 34, 35, 80, 435, 77, 87], // Quotation marks and apostrophes
+	[66, 64, 65, 205, 204], // Spacing around punctuation
+	[8, 485, 484, 425], // Keeping words and numbers together
+	[30, 98, 274, 67, 516, 260], // Percentages, degrees and other symbols
+	[282, 296, 251, 286, 21], // Ranges and larger numbers
+];
 
-type ReaderExample = { before: string; after: string };
-type ReaderCopy = { title: string; instruction: string; example: ReaderExample };
-type ReaderRule = TypofixViewRule & { reader?: ReaderCopy };
-
-/** Short examples for rule IDs whose wording and behaviour we reviewed in these sets. */
-const READER_COPY: Record<'cs' | 'en', Record<number, ReaderCopy>> = {
-	cs: {
-		66: { title: 'Mezery a interpunkce', instruction: 'Tečku, čárku, dvojtečku, středník, otazník a vykřičník pište hned za předchozí slovo.', example: { before: 'Přijdeš ?', after: 'Přijdeš?' } },
-		485: { title: 'Čísla a jednotky', instruction: 'Mezi číslo a značku jednotky vložte pevnou mezeru. Údaj pak zůstane pohromadě na jednom řádku.', example: { before: '50A', after: '50 A' } },
-		21: { title: 'Tři tečky', instruction: 'Pro nedokončenou větu použijte znak trojtečky.', example: { before: 'Možná...', after: 'Možná…' } },
-		65: { title: 'Závorky', instruction: 'Před zavírací závorkou nenechávejte mezeru.', example: { before: '(viz příklad )', after: '(viz příklad)' } },
-		516: { title: 'Teploty', instruction: 'Číslo a značku °C spojte pevnou mezerou, aby zůstaly na jednom řádku.', example: { before: '20°C', after: '20 °C' } },
-	},
-	en: {
-		66: { title: 'Spaces and punctuation', instruction: 'Put commas, full stops and question marks directly after the preceding word.', example: { before: 'Are you coming ?', after: 'Are you coming?' } },
-		485: { title: 'Numbers and units', instruction: 'Use a non-breaking space between the number and the unit to keep them on the same line.', example: { before: '50A', after: '50 A' } },
-		21: { title: 'Ellipses', instruction: 'Use the ellipsis character when a sentence trails off.', example: { before: 'Maybe...', after: 'Maybe…' } },
-		65: { title: 'Parentheses', instruction: 'Keep the closing parenthesis next to the text inside it.', example: { before: '(see example )', after: '(see example)' } },
-		260: { title: 'Multiplication', instruction: 'Use the × sign for multiplication, with a space on each side.', example: { before: '3x4', after: '3 × 4' } },
-	},
-};
-
-const REVIEWED_SETS: Record<string, 'cs' | 'en'> = {
-	'cs-CZ-x-01': 'cs', 'cs-CZ-x-02': 'cs', 'en-GB': 'en', 'en-US': 'en',
-};
-
-export function readerRules(view: Pick<TypofixRulesView, 'variant' | 'language' | 'rules'>) {
-	const copyLocale = view.variant ? REVIEWED_SETS[view.variant.type] : undefined;
-	const copy = copyLocale === viewLocale(view.language) ? READER_COPY[copyLocale] : {};
-	const rules: ReaderRule[] = view.rules.map((rule) => ({ ...rule, reader: copy[rule.id] }));
-	const authored = rules.filter((rule) => rule.reader);
-	// Languages with no reviewed copy use existing examples from their own active rule set.
-	const featured = (authored.length ? authored : rules.filter((rule) =>
-		rule.application !== 'warning' && rule.example && rule.example.before !== rule.example.after)).slice(0, 6);
+/** Pick one everyday rule per topic from the active set. Keep the upstream data and order of all other rules. */
+export function readerRules(view: Pick<TypofixRulesView, 'rules'>) {
+	const eligible = new Map(
+		view.rules.filter((rule) =>
+			rule.application !== 'warning' && rule.examples.some(({ before, after }) => before !== after)
+		).map((rule) => [rule.id, rule]),
+	);
+	const featured = EVERYDAY_TOPICS.flatMap((topic) => {
+		const rule = topic.map((id) => eligible.get(id)).find((candidate) => candidate !== undefined);
+		return rule ? [rule] : [];
+	});
 	const ids = new Set(featured.map((rule) => rule.id));
-	return { featured, remaining: rules.filter((rule) => !ids.has(rule.id)) };
+	return { featured, remaining: view.rules.filter((rule) => !ids.has(rule.id)) };
 }

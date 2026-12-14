@@ -413,7 +413,7 @@ export function typofixRulesView(ctx: TypofixContext): TypofixRulesView {
 		rules: ctx.rules.map((r) => ({
 			id: r.id, name: r.name, description: r.description, category: [...r.category],
 			application: r.alertOnly ? 'warning' : r.automatic ? 'automatic' : 'review',
-			example: r.examples[0] ? { before: r.examples[0].before, after: r.examples[0].after } : null,
+			examples: r.examples.map(({ before, after }) => ({ before, after })),
 		})),
 		disabled: ctx.disabled.map(ruleRef),
 		unavailable: ctx.incompatible.map(ruleRef),
