@@ -40,7 +40,7 @@
 	.text-image.no-image { grid-template-columns: minmax(0, 1fr); }
 	.text-image.image-left .text-image-media { order: -1; }
 	.text-image-copy { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-	.text-image-copy h3 { margin: 0; color: var(--manual-ink); font-size: var(--text-2xl); font-weight: 500; letter-spacing: -.022em; line-height: 1.2; text-wrap: balance; }
+	.text-image-copy h3 { margin: 0; color: var(--manual-ink); font-size: var(--text-2xl); font-weight: 500; letter-spacing: 0em; line-height: 1.2; text-wrap: balance; }
 	.text-image-cta {
 		display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
 		height: 38px; padding: 0 16px; margin-top: 4px; border-radius: var(--manual-control-radius);

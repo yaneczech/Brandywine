@@ -171,6 +171,7 @@
 	<div class="ap-topbar">
 		<div>
 			<h1 class="ap-title">{m.admin_users()}</h1>
+			<a class="admin-help-link" href="/admin/help/access" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k přístupu a rolím (nová záložka)' : 'Access and roles guide (new tab)'}</a>
 			<p class="ap-sub">{users.length} {userCountLabel(users.length)}</p>
 		</div>
 		<div class="ap-actions">
@@ -189,7 +190,7 @@
 			<Tabs items={roleTabs} bind:value={roleFilter} label={m.users_field_role()} />
 			<label class="search">
 				<IconSearch size={15} stroke={1.5} />
-				<input type="search" bind:value={search} placeholder={m.users_search_placeholder()} />
+				<input type="search" bind:value={search} placeholder={m.users_search_placeholder()} aria-label={m.users_search_placeholder()} />
 			</label>
 		</div>
 
@@ -323,7 +324,7 @@
 .toolbar :global(.ui-tabs.underline) { border-bottom: 0; }
 .search {
 	display: flex; align-items: center; gap: 8px;
-	width: min(280px, 100%); height: 32px; margin-bottom: 8px; padding: 0 8px;
+	width: min(280px, 100%); height: var(--control-h); margin-bottom: 8px; padding: 0 8px;
 	border: 1px solid var(--color-border); border-radius: var(--radius);
 	background: var(--color-surface); color: var(--color-muted); box-shadow: var(--shadow-xs);
 	transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
@@ -368,24 +369,28 @@
 .role-admin::before { background: var(--color-accent); }
 .role-editor::before { background: var(--color-text-secondary); }
 .user-date { font-size: var(--text-xs); color: var(--color-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.user-actions { display: flex; justify-content: flex-end; gap: 2px; opacity: 0.55; transition: opacity var(--dur-fast) var(--ease); }
-.user-row:hover .user-actions, .user-row:focus-within .user-actions { opacity: 1; }
-@media (pointer: coarse) { .user-actions { opacity: 1; } }
+/* Always fully visible: dimmed icons failed contrast and hid actions from touch/keyboard users */
+.user-actions { display: flex; justify-content: flex-end; gap: 2px; }
 .row-btn {
-	display: grid; place-items: center; width: 30px; height: 30px;
+	display: grid; place-items: center; width: 32px; height: 32px;
 	border: 0; border-radius: var(--radius); background: none; color: var(--color-text-secondary);
 	transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .row-btn:hover { background: var(--color-hover); color: var(--color-text); }
 .row-btn.danger:hover { color: var(--color-danger); background: var(--color-danger-subtle); }
-.row-btn-placeholder { width: 30px; }
+.row-btn-placeholder { width: 32px; }
+@media (pointer: coarse) {
+	.row-btn, .row-btn-placeholder { width: 40px; height: 40px; }
+	.search { height: 40px; }
+	.password-toggle { height: 32px; }
+}
 
 .form-stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .password-wrap { position: relative; }
 .password-wrap .input { padding-right: 72px; }
 .password-toggle {
 	position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-	height: 24px; padding: 0 8px; border: 0; border-radius: var(--radius-sm);
+	height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-sm);
 	background: none; color: var(--color-muted); font-size: var(--text-xs);
 }
 .password-toggle:hover { background: var(--color-hover); color: var(--color-text); }

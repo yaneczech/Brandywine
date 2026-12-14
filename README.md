@@ -227,6 +227,14 @@ described in [SECURITY.md](./SECURITY.md).
 Brandywine is open-source under the [Apache License 2.0](./LICENSE). See
 [NOTICE](./NOTICE) for attribution.
 
+The bundled [Typofix rule data (v2.0.0)](https://github.com/Typofix-org/typofix-data)
+is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Typofix is the work of an international team led by Filip Blažek and Radek Sidun
+as part of the [European Typographic Proofreader project at UMPRUM](https://www.umprum.cz/en/web/about-umprum/science-and-research/research-projects/european-typographic-proofreader).
+Brandywine bundles the source data unchanged, interprets the ECMAScript rules,
+and applies the manual’s rule selection and exceptions. See the
+[bundled license](./app/src/lib/server/typofix/data/LICENSE).
+
 ---
 
 <p align="center">

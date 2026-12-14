@@ -6,7 +6,9 @@
 -->
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { IconCheck } from '$lib/icons';
+	import { IconCheck, IconInfoCircle } from '$lib/icons';
+	import { getLocale } from '$lib/paraglide/runtime';
+	import { helpArticleForBlock, helpHref } from '$lib/help/articles';
 	import { getBlockDefinition, type BlockEditorBrand } from '$lib/blocks';
 	import '$lib/blocks/_shared/editor-styles.css';
 
@@ -21,6 +23,7 @@
 	} = $props();
 
 	const definition = $derived(getBlockDefinition(block.type));
+	const cs = $derived(getLocale() === 'cs');
 </script>
 
 <div class="primary-editor">
@@ -52,6 +55,12 @@
 		<button class="btn-save" onclick={onSave} disabled={saving}>
 			<IconCheck size={14} /> {saving ? m.common_saving() : m.common_save()}
 		</button>
+		<!-- New tab: the form above keeps its unsaved changes -->
+		<a class="help-link" href={helpHref(helpArticleForBlock(block.type))} target="_blank" rel="noopener">
+			<IconInfoCircle size={14} stroke={1.5} />
+			{cs ? 'Nápověda k bloku' : 'Help for this block'}
+			<span class="sr-only">{cs ? '(otevře se v nové záložce)' : '(opens in a new tab)'}</span>
+		</a>
 	</div>
 </div>
 
@@ -60,7 +69,14 @@
 		padding-top: 12px;
 		border-top: 1px solid var(--color-border);
 		margin-top: 4px;
+		display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
 	}
+	.help-link {
+		display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+		font-size: var(--text-sm); color: var(--color-text-secondary); text-decoration: underline;
+	}
+	.help-link:hover { color: var(--color-text); }
+	.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.btn-save {
 		display: inline-flex; align-items: center; gap: 8px;
 		padding: 8px 24px;

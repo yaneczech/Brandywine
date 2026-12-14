@@ -433,6 +433,16 @@ doctor_cmd() {
 	expected=$(docker compose exec -T app sh -c 'grep -c "\"tag\"" drizzle/migrations/meta/_journal.json')
 	[ "$applied" -ge "$expected" ] || fail "The database is behind: ${applied} of ${expected} migrations applied. Restart the app to apply them."
 	ok "Database migrations: ${applied}/${expected}"
+	if auto_backups_enabled; then
+		auto_backup_running || fail 'Automatic backups are enabled (COMPOSE_PROFILES=backup), but the backup service is not running. Start it with: docker compose up -d backup'
+		if backup_status=$(compose exec -T backup sh /scripts/auto-backup.sh status 2>&1); then
+			ok 'Automatic backups'
+			printf '%s\n' "$backup_status" | sed 's/^/    /'
+		else
+			printf '%s\n' "$backup_status" | sed 's/^/    /'
+			fail 'Automatic backups are failing or out of date (details above). The log shows why: docker compose logs backup'
+		fi
+	fi
 	say 'Disk usage:'
 	compose exec -T db df -h /var/lib/postgresql/data | tail -n 1
 	compose exec -T app df -h /uploads | tail -n 1
@@ -440,6 +450,105 @@ doctor_cmd() {
 }
 
 # ── backup / restore ─────────────────────────────────────────────────────────
+# Prints the command that computes SHA-256 sums on this system (GNU coreutils
+# sha256sum, or shasum on macOS/BSD), or nothing if neither is installed
+sha256_tool() {
+	if command -v sha256sum >/dev/null 2>&1; then echo sha256sum
+	elif command -v shasum >/dev/null 2>&1; then echo 'shasum -a 256'
+	fi
+}
+
+# A gzip-compressed tar archive that can be read to the end and lists at least
+# one entry. GNU tar exits 0 for short non-tar data with no entries, and every
+# archive Brandywine makes (tar -C DIR .) contains at least "./". The listing is
+# streamed (never held in memory); tar's exit status is appended as a final
+# marker line, so a failing tar still rejects the archive.
+readable_archive() {
+	gzip -t < "$1" >/dev/null 2>&1 || return 1
+	{ tar -tzf - < "$1" 2>/dev/null; printf '\ntar-exit=%s\n' "$?"; } \
+		| awk '{ if (prev != "") n++; prev = $0 } END { exit !(prev == "tar-exit=0" && n > 0) }'
+}
+
+reject_backup() {
+	fail "$1 Nothing was changed."
+}
+
+# verify_backup DIR — checks a backup before restore touches anything: required
+# files, SHA256SUMS (exactly the archives present, each hash matching) and that
+# the database dump and every archive can be read. Sets backup_has_plugins.
+verify_backup() {
+	_dir=$1
+	step 'Checking the backup'
+	[ -d "$_dir" ] || reject_backup "Backup directory not found: $_dir."
+	# Automatic backups belong to BACKUP_UID (root unless set) and are private
+	[ -r "$_dir" ] && [ -x "$_dir" ] || reject_backup "No permission to read $_dir. Run the restore as the backup's owner (e.g. with sudo)."
+	for _file in database.dump uploads.tar.gz; do
+		[ -f "$_dir/$_file" ] || reject_backup "Backup is missing $_file."
+		[ -r "$_dir/$_file" ] || reject_backup "No permission to read $_file. Run the restore as the backup's owner (e.g. with sudo)."
+		[ -s "$_dir/$_file" ] || reject_backup "Backup file $_file is empty."
+	done
+	_expected='database.dump uploads.tar.gz'
+	backup_has_plugins=0
+	if [ -f "$_dir/plugins.tar.gz" ]; then
+		_expected="$_expected plugins.tar.gz"
+		backup_has_plugins=1
+	fi
+
+	if [ -f "$_dir/SHA256SUMS" ]; then
+		_tool=$(sha256_tool)
+		[ -n "$_tool" ] || reject_backup 'The backup has SHA256SUMS, but neither sha256sum nor shasum is installed to check it. Install one (e.g. the coreutils package) and try again.'
+		_seen=' '
+		while IFS= read -r _line || [ -n "$_line" ]; do
+			_line=$(printf '%s' "$_line" | tr -d '\r')
+			[ -n "$_line" ] || continue
+			# "HASH  NAME" (text mode) or "HASH *NAME" (binary mode)
+			_hash=${_line%% *}
+			_name=${_line#* }
+			case "$_name" in ' '*|'*'*) _name=${_name#?} ;; *) reject_backup "SHA256SUMS has a malformed line: $_line" ;; esac
+			case "$_hash" in ''|*[!0-9a-fA-F]*) reject_backup "SHA256SUMS has a malformed line: $_line" ;; esac
+			[ "${#_hash}" -eq 64 ] || reject_backup "SHA256SUMS has a malformed line: $_line"
+			case " $_expected " in
+				*" $_name "*) ;;
+				*) case "$_name" in
+					database.dump|uploads.tar.gz|plugins.tar.gz) reject_backup "SHA256SUMS lists $_name, but the backup does not contain it." ;;
+					*) reject_backup "SHA256SUMS lists an unexpected file: $_name" ;;
+				esac ;;
+			esac
+			case "$_seen" in *" $_name "*) reject_backup "SHA256SUMS lists $_name more than once." ;; esac
+			_seen="$_seen$_name "
+			_hash=$(printf '%s' "$_hash" | tr 'A-F' 'a-f')
+			_actual=$(cd -- "$_dir" && $_tool "./$_name" | awk '{ print tolower($1) }')
+			[ "$_actual" = "$_hash" ] || reject_backup "Checksum mismatch for $_name: the file was changed or damaged after the backup was made."
+		done < "$_dir/SHA256SUMS"
+		for _file in $_expected; do
+			case "$_seen" in *" $_file "*) ;; *) reject_backup "SHA256SUMS does not cover $_file, so it cannot be verified." ;; esac
+		done
+		ok 'Checksums match SHA256SUMS'
+	else
+		warn 'This backup has no SHA256SUMS (made by an older Brandywine, or without sha256sum/shasum).'
+		hint 'Its files cannot be checked for tampering or damage in transit; only that they are readable.'
+	fi
+
+	_magic=$(dd if="$_dir/database.dump" bs=5 count=1 2>/dev/null || true)
+	[ "$_magic" = PGDMP ] || reject_backup 'database.dump is not a PostgreSQL custom-format dump.'
+	if ! dry_run; then
+		# Without -d, pg_restore reads the whole dump (catalogue and data) and
+		# writes the SQL to /dev/null; no database is touched
+		compose exec -T db pg_restore --file=/dev/null < "$_dir/database.dump" >/dev/null 2>&1 \
+			|| reject_backup 'database.dump cannot be read by pg_restore (damaged or incomplete).'
+	fi
+	ok 'Database dump is readable'
+	readable_archive "$_dir/uploads.tar.gz" || reject_backup 'uploads.tar.gz is damaged or not a gzip-compressed tar archive.'
+	ok 'Uploads archive is readable'
+	if [ "$backup_has_plugins" = 1 ]; then
+		readable_archive "$_dir/plugins.tar.gz" || reject_backup 'plugins.tar.gz is damaged or not a gzip-compressed tar archive.'
+		ok 'Plugins archive is readable'
+	else
+		warn 'This backup has no plugins.tar.gz (made before runtime plugins existed).'
+		hint 'The runtime plugins installed now are kept as they are.'
+	fi
+}
+
 backup_cmd() {
 	require_docker
 	validate_env
@@ -454,36 +563,92 @@ backup_cmd() {
 		printf 'migration_count=%s\n' "$(compose exec -T db psql -U brandywine -d brandywine -Atc 'SELECT count(*) FROM drizzle.__drizzle_migrations')"
 		printf 'app_image=%s\n' "$(docker inspect -f '{{.Image}}' "$(compose ps -q app)")"
 	} > "$destination/manifest.txt"
-	if command -v sha256sum >/dev/null 2>&1; then
-		(cd "$destination" && sha256sum database.dump uploads.tar.gz plugins.tar.gz > SHA256SUMS)
-	elif command -v shasum >/dev/null 2>&1; then
-		(cd "$destination" && shasum -a 256 database.dump uploads.tar.gz plugins.tar.gz > SHA256SUMS)
+	sums_tool=$(sha256_tool)
+	if [ -n "$sums_tool" ]; then
+		(cd "$destination" && $sums_tool database.dump uploads.tar.gz plugins.tar.gz > SHA256SUMS)
+	else
+		warn 'Neither sha256sum nor shasum is installed, so the backup has no SHA256SUMS and cannot be checked for tampering when restored.'
 	fi
 	printf 'Backup created: %s\n' "$destination"
 }
+
+# ── Automatic backups (optional "backup" Compose service) ────────────────────
+auto_backups_enabled() {
+	_profiles=${COMPOSE_PROFILES:-$(env_value COMPOSE_PROFILES)}
+	case ",$(printf '%s' "$_profiles" | tr -d ' \r')," in *,backup,*) return 0 ;; esac
+	return 1
+}
+
+auto_backup_running() {
+	! dry_run && [ -n "$(docker compose ps --status running -q backup 2>/dev/null)" ]
+}
+
+# The backup service is stopped for the whole restore, so it can neither
+# snapshot a half-restored state nor remove the snapshot being restored. It is
+# started again when the restore succeeds or stops before changing anything;
+# after a failure part-way it stays stopped until the data is sorted out.
+auto_backup_paused=0
+restore_changing=0
+
+pause_auto_backups() {
+	auto_backup_running || return 0
+	step 'Pausing automatic backups during the restore'
+	trap resume_auto_backups_on_exit EXIT
+	trap 'exit 130' INT TERM
+	auto_backup_paused=1
+	compose stop backup
+}
+
+resume_auto_backups() {
+	[ "$auto_backup_paused" = 1 ] || return 0
+	auto_backup_paused=0
+	if compose up -d --no-deps backup; then
+		ok 'Automatic backups resumed'
+	else
+		warn 'Could not start the automatic backups again. Start them with: docker compose up -d backup'
+	fi
+}
+
+resume_auto_backups_on_exit() {
+	[ "$auto_backup_paused" = 1 ] || return 0
+	if [ "$restore_changing" = 0 ]; then
+		resume_auto_backups
+	else
+		warn 'Automatic backups stay paused: the restore stopped part-way, and the data may be incomplete.'
+		hint 'Run the restore again; when it succeeds, the automatic backups start again by themselves.'
+		hint 'To start them by hand: docker compose up -d backup'
+	fi
+}
+
 restore_cmd() {
-	require_docker
-	validate_env
+	# --yes is picked up for every command at the bottom of this script
 	source_dir=${1:-}
 	[ -n "$source_dir" ] || fail 'Usage: ./brandywine restore BACKUP_DIRECTORY [--yes]'
-	[ -f "$source_dir/database.dump" ] || fail 'Backup is missing database.dump.'
-	[ -f "$source_dir/uploads.tar.gz" ] || fail 'Backup is missing uploads.tar.gz.'
-	if [ "${2:-}" != '--yes' ]; then
+	require_docker
+	validate_env
+	# Before verifying: retention could otherwise remove the snapshot being restored
+	pause_auto_backups
+	# Everything is checked before the safety backup, stopping services or changing data
+	verify_backup "$source_dir"
+	if [ "${ASSUME_YES:-0}" != 1 ]; then
 		printf 'This replaces the current database and uploads. Type RESTORE to continue: '
-		read -r confirmation
+		read -r confirmation || confirmation=''
 		[ "$confirmation" = 'RESTORE' ] || fail 'Restore cancelled.'
 	fi
 	safety_backup="backups/pre-restore-$(date -u +%Y%m%dT%H%M%SZ)"
 	backup_cmd "$safety_backup"
+	restore_changing=1
 	compose stop app worker
 	compose exec -T db pg_restore -U brandywine -d brandywine --clean --if-exists --no-owner < "$source_dir/database.dump"
 	compose run --rm --no-deps -T --entrypoint sh app -c 'find /uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzf - -C /uploads' < "$source_dir/uploads.tar.gz"
 	# Backups made before runtime plugins existed have no plugins.tar.gz
-	if [ -f "$source_dir/plugins.tar.gz" ]; then
+	if [ "$backup_has_plugins" = 1 ]; then
 		compose run --rm --no-deps -T --entrypoint sh app -c 'find /runtime-plugins -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzf - -C /runtime-plugins' < "$source_dir/plugins.tar.gz"
 	fi
 	compose up -d app worker proxy
 	wait_for_app
+	restore_changing=0
+	resume_auto_backups
 	printf 'Restore complete. Safety backup: %s\n' "$safety_backup"
 }
 

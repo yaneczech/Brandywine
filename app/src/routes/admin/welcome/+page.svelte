@@ -31,7 +31,7 @@
 	let serverError = $state(false);
 
 	const STEPS = [m.welcome_step_brand, m.welcome_step_access, m.welcome_step_content];
-	const PRESETS = ['#4a1204', '#c0392b', '#e67e22', '#1f6f50', '#1d4ed8', '#6d28d9', '#171717'];
+	const PRESETS = ['#92234a', '#c0392b', '#e67e22', '#1f6f50', '#1d4ed8', '#6d28d9', '#171717'];
 	const hexValid = $derived(/^#[0-9a-fA-F]{6}$/.test(color));
 	const canContinue = $derived(step === 0 ? name.trim().length > 0 && hexValid : step === 1 ? accessMode === 'public' || password.length >= 8 : true);
 
@@ -249,4 +249,27 @@
 	.done-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--color-accent); color: var(--color-accent-contrast); }
 	.done-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
 	.next { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-8) 0 0; padding: var(--space-5) 0 0; list-style: none; border-top: 1px solid var(--color-border); font-size: var(--text-sm); }
+	.next a { display: inline-flex; align-items: center; min-height: var(--control-h-lg); }
+
+	/* ── Mobile ─────────────────────────────────────────────────────────────── */
+	.welcome, .panel, .field { min-width: 0; }
+	.option span, .field small { overflow-wrap: anywhere; }
+	.stepper { flex-wrap: wrap; row-gap: var(--space-2); }
+	.actions { gap: var(--space-3); }
+	@media (max-width: 640px) {
+		.stepper { gap: var(--space-2) var(--space-4); margin-bottom: var(--space-6); }
+		.input, .actions .btn, .done-actions .btn, .logo-row .btn { min-height: var(--control-h-lg); }
+		.color-row input[type='color'] { width: var(--control-h-lg); height: var(--control-h-lg); }
+		.hex { flex: 1 1 96px; }
+		.presets { flex-wrap: wrap; gap: 0; width: 100%; }
+		/* 24px swatch, 44px hit area */
+		.preset { position: relative; margin: 10px; }
+		.preset::before { content: ''; position: absolute; inset: -11px; }
+		.choice { min-height: var(--control-h-lg); }
+		.option { min-height: var(--control-h-lg); }
+		.actions { flex-wrap: wrap; }
+		.actions .btn { flex: 1 1 auto; justify-content: center; }
+		.done-actions { width: 100%; }
+		.done-actions .btn { flex: 1 1 100%; justify-content: center; }
+	}
 </style>

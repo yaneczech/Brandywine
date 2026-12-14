@@ -4,6 +4,7 @@ import { db } from '$db';
 import { brandSettings } from '$db/schema';
 import { eq } from 'drizzle-orm';
 import { withoutManualSecrets } from '$server/brand-settings';
+import { loadTypofixContext, typofixLanguageOptions, TYPOFIX_SOURCE } from '$server/typofix';
 
 type SafeBrandSettings = Omit<typeof brandSettings.$inferSelect, 'accessPassword' | 'emailWhitelist'>;
 
@@ -13,7 +14,7 @@ const DEFAULTS: SafeBrandSettings = {
 	logoPath: '/logo.svg',
 	logoDarkPath: null,
 	faviconPath: '/favicon.svg',
-	primaryColor: '#4A1204',
+	primaryColor: '#92234A',
 	name: 'My Brand',
 	manualThemeMode: 'light',
 	manualBackgroundColor: '#FBFAF8',
@@ -41,12 +42,19 @@ const DEFAULTS: SafeBrandSettings = {
 	unitDigital: 'px',
 	unitPrint: 'mm',
 	unitType: 'px',
-	localeRules: {}
+	localeRules: {},
+	typofix: {}
 };
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.user?.role !== 'admin') redirect(302, '/admin');
 	const [row] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
-	if (!row) return { settings: DEFAULTS };
-	return { settings: withoutManualSecrets(row) };
+	const settings = row ? withoutManualSecrets(row) : DEFAULTS;
+	const [context, typofixLanguages] = await Promise.all([loadTypofixContext(settings), typofixLanguageOptions()]);
+	return {
+		settings,
+		typofixLanguages,
+		typofixSource: TYPOFIX_SOURCE,
+		typofix: { language: context.language, status: context.status, variant: context.variant?.type ?? null },
+	};
 };

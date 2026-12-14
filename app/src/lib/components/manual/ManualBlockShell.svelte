@@ -154,7 +154,7 @@
 		font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem);
 		font-weight: var(--manual-display-weight, 500);
 		font-family: var(--manual-font-heading, var(--manual-font));
-		letter-spacing: var(--manual-heading-tracking, -.028em);
+		letter-spacing: var(--manual-heading-tracking, 0em);
 		line-height: 1.1;
 		text-wrap: balance;
 	}

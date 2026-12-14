@@ -3,7 +3,9 @@ import type { Handle } from '@sveltejs/kit';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { baseLocale, getTextDirection, locales } from '$lib/paraglide/runtime';
 import { getSession } from '$server/auth';
-import { db } from '$lib/db';
+import { db, withContentSchema } from '$lib/db';
+import { currentRelease, ensureReleaseAligned } from '$lib/server/releases';
+import { RELEASE_VIEW_COOKIE, isReleaseReadPath, releaseBannerHtml, releaseViewFor } from '$lib/server/releases/scope';
 import { brandSettings } from '$lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { getLangCache, setLangCache } from '$lib/server/lang-cache';
@@ -77,4 +79,32 @@ const pluginsHandle: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle: Handle = sequence(pluginsHandle, languageHandle, authHandle);
+// K7: once something is published, manual reads (pages, uploads, llms.txt,
+// Markdown, tokens, exports, MCP) run in one transaction whose search_path
+// puts the current release schema first, so a response never mixes releases.
+// Admins and editors preview the draft unless they switched to the published
+// view. Accounts, sessions and access settings are not part of a release and
+// are read live (the session lookup above already ran on `public`).
+const releaseHandle: Handle = async ({ event, resolve }) => {
+	const { pathname } = event.url;
+	if (!isReleaseReadPath(pathname, event.request.method)) return resolve(event);
+
+	const current = await currentRelease();
+	if (!current) return resolve(event);
+
+	const view = releaseViewFor(event.locals.user, event.cookies.get(RELEASE_VIEW_COOKIE));
+	event.locals.release = { id: current.id, schemaName: current.schemaName, view };
+
+	const maintainer = event.locals.user?.role === 'admin' || event.locals.user?.role === 'editor';
+	const options = {
+		transformPageChunk: ({ html }: { html: string }) => maintainer && html.includes('</body>')
+			? html.replace('</body>', `${releaseBannerHtml(event.locals.paraglide?.lang, view, current.id)}</body>`)
+			: html
+	};
+
+	if (view === 'draft') return resolve(event, options);
+	await ensureReleaseAligned(current.schemaName);
+	return withContentSchema(current.schemaName, async () => await resolve(event, options));
+};
+
+export const handle: Handle = sequence(pluginsHandle, languageHandle, authHandle, releaseHandle);

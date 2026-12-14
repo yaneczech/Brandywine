@@ -10,3 +10,13 @@ Brandywine is a self-hosted application. All brand assets, color definitions,
 typography data, and user information are stored exclusively in your own
 infrastructure. No data is transmitted to Brandywine maintainers or any
 third party. You are solely responsible for the security of your deployment.
+
+
+TYPOFIX RULE DATA
+-----------------
+Typofix data v2.0.0 (https://github.com/Typofix-org/typofix-data)
+is distributed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Credit to Typofix and its international team. Filip Blažek and Radek Sidun
+led the European Typographic Proofreader project at UMPRUM.
+Brandywine bundles the source data unchanged and applies the configured
+rule selection and exceptions when processing or presenting the rules.

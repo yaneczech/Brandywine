@@ -9,9 +9,9 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { env } from '$env/dynamic/private';
 import { db } from '$db';
-import { brandSettings, manualBlocks, manualPages, typographyFonts, typographyFontFiles } from '$db/schema';
+import { manualBlocks, manualPages, typographyFonts, typographyFontFiles } from '$db/schema';
 import { eq } from 'drizzle-orm';
-import { hasManualViewAccess, MANUAL_ACCESS_COOKIE } from '$server/manual-access';
+import { resolveManualAccess } from '$server/manual-access';
 import { createZip, type ZipEntry } from '$server/zip';
 
 const UPLOAD_DIR = env.UPLOAD_DIR ?? './uploads';
@@ -38,10 +38,7 @@ export const GET: RequestHandler = async ({ params, url, locals, cookies }) => {
 		error(404, 'Font download not available');
 	}
 
-	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
-	if (!hasManualViewAccess(settings, locals.user, cookies.get(MANUAL_ACCESS_COOKIE))) {
-		error(403, 'Manual access required');
-	}
+	if (!(await resolveManualAccess({ locals, cookies })).allowed) error(403, 'Manual access required');
 
 	const [font] = await db.select().from(typographyFonts).where(eq(typographyFonts.id, fontId)).limit(1);
 	if (!font) error(404, 'Font not found');

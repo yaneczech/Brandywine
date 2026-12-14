@@ -96,7 +96,7 @@ Run these in the Brandywine folder:
 | --- | --- |
 | `./brandywine doctor` | Check the configuration, services, migrations and disk space |
 | `./brandywine backup` | Back up the database, uploaded files and plugins into `backups/` |
-| `./brandywine restore backups/<date>` | Restore a backup (a safety backup is made first) |
+| `./brandywine restore backups/<date>` | Check, then restore a backup (a safety backup is made first) |
 | `./brandywine update` | Back up, then update to the newest release |
 | `./brandywine start` / `stop` / `restart` | Control the services |
 | `./brandywine logs` | Follow the logs |
@@ -105,12 +105,151 @@ Run these in the Brandywine folder:
 
 Keep copies of `backups/` somewhere other than the server.
 
+### Backups and restore
+
+A backup folder contains `database.dump` (PostgreSQL custom format),
+`uploads.tar.gz`, `plugins.tar.gz`, `manifest.txt` and `SHA256SUMS`. The
+checksums are written with `sha256sum`, or `shasum -a 256` where that is the
+tool available (macOS, BSD); without either, the backup has no `SHA256SUMS`
+and a warning says so.
+
+`./brandywine restore` checks the backup **before** it makes the safety
+backup, stops any service or changes any data:
+
+- `database.dump` and `uploads.tar.gz` exist and are not empty;
+- `SHA256SUMS` lists exactly the archives in the folder — `database.dump`,
+  `uploads.tar.gz` and, if present, `plugins.tar.gz` — each once, and every
+  hash matches. An unknown, duplicate, missing or malformed entry, or a
+  mismatching hash, stops the restore;
+- `database.dump` can be read to the end by `pg_restore --file=/dev/null` in
+  the running database container (catalogue and data, without connecting to
+  a database), and the archives are complete gzip-compressed tar files.
+
+If any check fails, the restore stops with "Nothing was changed." Checking a
+backup with `SHA256SUMS` needs `sha256sum` or `shasum` on the server.
+
+Backups from older versions are still accepted, with a warning:
+
+- **No `SHA256SUMS`** — the files cannot be checked for tampering or damage,
+  only that they are readable. Compare them with your off-server copy first.
+- **No `plugins.tar.gz`** (made before runtime plugins existed) — the runtime
+  plugins installed now are kept as they are.
+
+Add `--yes` to skip the `RESTORE` confirmation; the checks always run.
+
+### Automatic backups
+
+Brandywine can back itself up on a schedule. It is off by default; when on,
+a small extra container (`backup`, the same `postgres:16-alpine` image as the
+database) runs [`scripts/auto-backup.sh`](../scripts/auto-backup.sh). It needs
+no cron job on the host and no access to Docker itself: it reaches the
+database over the internal network and reads uploads and plugins read-only.
+
+**Turn on** — in the Brandywine folder:
+
+```bash
+mkdir -m 700 -p backups/automatic
+printf 'COMPOSE_PROFILES=backup\nBACKUP_UID=%s\nBACKUP_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
+docker compose up -d backup
+```
+
+The first backup starts right away. `BACKUP_UID`/`BACKUP_GID` make you the
+owner of the snapshots, so you can restore them without `sudo`; without them
+the files belong to root. Create the folder before starting the service, or
+Docker creates it owned by root and a non-root service cannot write to it.
+
+| Setting in `.env` | Default | |
+| --- | --- | --- |
+| `BACKUP_INTERVAL_HOURS` | `24` | Hours between backups |
+| `BACKUP_RETENTION_DAYS` | `14` | Days a snapshot is kept |
+| `BACKUP_PATH` | `./backups/automatic` | Folder for the snapshots (e.g. another disk); keep it apart from `backups/` |
+| `BACKUP_UID`, `BACKUP_GID` | `0` | Owner of the snapshot files |
+
+After changing a setting, run `docker compose up -d backup` again.
+
+**How it works**
+
+- Each snapshot is a folder `auto-<UTC time>` with the same files as
+  `./brandywine backup` — `database.dump`, `uploads.tar.gz`,
+  `plugins.tar.gz`, `manifest.txt` (marked `source=automatic`) and
+  `SHA256SUMS` — readable only by its owner.
+- Before anything is written, it checks that the app has set up the database
+  (at least one applied migration in `drizzle.__drizzle_migrations`). Right
+  after `docker compose up` the service waits up to 10 minutes for that. If
+  the database cannot be reached, has no migrations yet, or the count cannot
+  be read, the attempt fails at once: nothing is dumped, no snapshot appears,
+  no old snapshot is removed, the reason is logged and shown by
+  `./brandywine doctor`, and the attempt is retried like any other failure.
+- The database, the uploads and the plugins are read one after another, not
+  as one atomic snapshot. A change made while a backup runs (e.g. an upload
+  added after the database was dumped) may be in one part but not another.
+- It is written in the hidden `.auto-backup/` folder and appears under its
+  final name only after every file has been checked the way
+  `./brandywine restore` checks it. An interrupted or failed backup never
+  shows up as a snapshot; its leftovers are removed on the next run.
+- Restarting the service does not make an extra backup: it backs up only when
+  the newest snapshot is older than the interval. After a failure it waits an
+  hour before trying again.
+- Old snapshots are removed only after a new backup succeeded, only if the
+  service made them, and never the newest one. Manual, pre-update and
+  pre-restore backups are never touched.
+- `./brandywine doctor` shows the last success and failure. The container is
+  reported unhealthy when the newest snapshot is older than two intervals;
+  `docker compose logs backup` tells why.
+
+Automatic backups stay on the server. Copying the snapshots off the server
+(another machine or storage provider) is strongly recommended — a backup on
+the same disk or server does not survive losing it.
+
+**Restore** a snapshot like any other backup:
+
+```bash
+./brandywine restore backups/automatic/auto-20261213T020000Z
+```
+
+The automatic backups are paused for the whole restore, so they cannot back
+up a half-restored state or remove the snapshot being restored. They start
+again when the restore finishes, or when it stops before changing anything.
+If it fails part-way they stay paused; restore again, or start them with
+`docker compose up -d backup` once the data is in order.
+
+**Turn off**:
+
+```bash
+docker compose --profile backup rm --stop --force backup
+```
+
+Then remove the `COMPOSE_PROFILES=backup` line from `.env` (other profiles
+in it stay). The snapshots already made are kept; delete
+`backups/automatic` yourself if you no longer need them.
+
 ## Changing settings later
 
 - **Address or e-mail** — `./brandywine install --reconfigure`
 - **Brand, colours, access, languages** — in the admin, under Brand and Settings
 - **Anything else** — `.env` (see [`.env.example`](../.env.example) for every
   option), then `./brandywine restart`
+
+### Upload size
+
+A single uploaded file may be up to **200 MiB**. Three limits work together,
+and each leaves room for the multipart form around the file:
+
+- the app checks each file against 200 MiB;
+- the Node server accepts request bodies up to `BODY_SIZE_LIMIT=201M`
+  (201 MiB). The Docker image sets this; without it the server stops at
+  512 KiB and larger uploads fail;
+- Caddy accepts request bodies up to `max_size 210MB` (`Caddyfile`).
+
+When you run the built app directly instead of in Docker, set the limit
+yourself, along with your other settings (`DATABASE_URL`, `SESSION_SECRET`, …):
+
+```bash
+BODY_SIZE_LIMIT=201M ORIGIN=https://brand.example.com node build
+```
+
+If another proxy, such as nginx, sits in front of Brandywine, allow at least
+the same size there (nginx: `client_max_body_size 210m;`).
 
 ## Raspberry Pi and other small servers
 
@@ -181,7 +320,7 @@ anyone else.
 
 **Tunnels** such as Cloudflare Tunnel need no open ports and work behind
 CGNAT, but the installer does not set them up yet. Note that Cloudflare's free
-plan limits uploads to 100 MB per file, while Brandywine accepts up to 210 MB.
+plan limits uploads to 100 MB per file, while Brandywine accepts files up to 200 MiB.
 
 ## Troubleshooting
 

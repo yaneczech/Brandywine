@@ -3,37 +3,26 @@ import { db } from '$lib/db';
 import { brandSettings, manualBlocks, manualPages } from '$lib/db/schema';
 import { eq, asc, and, ne, sql } from 'drizzle-orm';
 import { error, redirect } from '@sveltejs/kit';
-import {
-	hasManualAccessGrant,
-	isEmailAllowed,
-	MANUAL_ACCESS_COOKIE
-} from '$server/manual-access';
+import { resolveManualAccess } from '$server/manual-access';
 import { withoutManualSecrets } from '$server/brand-settings';
 import { loadManualFonts } from '$server/manual-fonts';
 
 export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
+	// Access settings and share links are always read live
 	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
 	const mode = settings?.accessMode ?? 'public';
 
 	// ── Access control ──────────────────────────────────────────────────────
-	if (mode === 'public') {
-		// everyone in
-	} else if (mode === 'password') {
-		const granted = hasManualAccessGrant(cookies.get(MANUAL_ACCESS_COOKIE), settings?.accessPassword ?? null);
-		if (!granted) {
-			const returnTo = encodeURIComponent(`${url.pathname}${url.search}`);
-			redirect(302, `/access?return=${returnTo}`);
-		}
-	} else if (mode === 'email_whitelist') {
-		if (!locals.user) {
-			const returnTo = encodeURIComponent(`${url.pathname}${url.search}`);
-			redirect(302, `/admin/login?redirect=${returnTo}`);
-		}
-		if (!['admin', 'editor'].includes(locals.user.role) && !isEmailAllowed(locals.user.email, settings?.emailWhitelist)) {
+	// Single decision shared with exports, uploads and token endpoints
+	// (maintainers always pass). The branches below only shape the denial.
+	if (!(await resolveManualAccess({ locals, cookies }, settings)).allowed) {
+		const returnTo = encodeURIComponent(`${url.pathname}${url.search}`);
+		if (mode === 'password' || mode === 'token') redirect(302, `/access?return=${returnTo}`);
+		if (mode === 'email_whitelist') {
+			if (!locals.user) redirect(302, `/admin/login?redirect=${returnTo}`);
 			error(403, 'This email address is not allowed to view the manual');
 		}
-	} else if (mode === 'token') {
-		if (!locals.user) error(403, 'Access restricted');
+		error(403, 'Access restricted');
 	}
 
 	// ── Page tree for sidebar ───────────────────────────────────────────────

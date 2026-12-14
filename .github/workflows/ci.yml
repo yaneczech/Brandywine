@@ -11,11 +11,39 @@ concurrency:
 
 jobs:
   app:
-    name: App — types, lint, tests, build
+    name: App — types, lint, tests, build, e2e
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: app
+    # Dedicated, throwaway dependencies for the PostgreSQL unit tests and the
+    # e2e run. Credentials below are local to this job's containers — no
+    # repository secrets are involved.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: brandywine
+          POSTGRES_PASSWORD: brandywine_ci
+          POSTGRES_DB: brandywine
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U brandywine -d brandywine"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
@@ -28,11 +56,109 @@ jobs:
       - run: npx @inlang/paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide
       - run: npm run check
       - run: npm run lint
-      - run: npm test
+      # Migrate the empty service database so the opt-in PostgreSQL tests
+      # (tests/unit/welcome.db.test.ts) can copy table definitions from
+      # `public`. They work in their own throwaway schema and drop it, so
+      # `public` stays migrated but empty for the e2e run below.
+      - name: Migrate CI database
+        env:
+          DATABASE_URL: postgresql://brandywine:brandywine_ci@127.0.0.1:5432/brandywine
+        run: npm run db:migrate
+      - name: Unit tests (incl. PostgreSQL)
+        env:
+          WELCOME_TEST_DATABASE_URL: postgresql://brandywine:brandywine_ci@127.0.0.1:5432/brandywine
+        run: npm test
+      # The only build; the e2e steps below serve this exact output
       - run: npm run build
 
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Same start path as the Docker image: entrypoint.sh validates the env,
+      # runs the real drizzle migrations (already applied above by drizzle-kit,
+      # same folder and tracking table, so a no-op here), then execs
+      # `node build`.
+      - name: Start production server
+        env:
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: '3000'
+          ORIGIN: http://127.0.0.1:3000
+          APP_URL: http://127.0.0.1:3000
+          DATABASE_URL: postgresql://brandywine:brandywine_ci@127.0.0.1:5432/brandywine
+          REDIS_URL: redis://127.0.0.1:6379
+        run: |
+          E2E_STATE_DIR="$RUNNER_TEMP/brandywine-e2e"
+          mkdir -p "$E2E_STATE_DIR/uploads" "$E2E_STATE_DIR/runtime-plugins"
+          export UPLOAD_DIR="$E2E_STATE_DIR/uploads"
+          export RUNTIME_PLUGINS_DIR="$E2E_STATE_DIR/runtime-plugins"
+          # Ephemeral per-run secret, never stored
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$SESSION_SECRET"
+          export SESSION_SECRET
+          nohup sh ./entrypoint.sh > "$E2E_STATE_DIR/server.log" 2>&1 &
+          echo $! > "$E2E_STATE_DIR/server.pid"
+
+      - name: Wait for server readiness
+        run: |
+          E2E_STATE_DIR="$RUNNER_TEMP/brandywine-e2e"
+          pid="$(cat "$E2E_STATE_DIR/server.pid")"
+          for _ in $(seq 1 90); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "::error::Server exited before becoming ready"
+              cat "$E2E_STATE_DIR/server.log"
+              exit 1
+            fi
+            # /api/health answers 200 only when Postgres and Redis respond
+            if curl -fsS --max-time 3 http://127.0.0.1:3000/api/health; then
+              echo
+              echo "Server ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Server not ready after 90 s"
+          cat "$E2E_STATE_DIR/server.log"
+          exit 1
+
+      - name: E2E tests
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3000
+        run: npm run test:e2e
+
+      - name: Stop server
+        if: always()
+        run: |
+          pid_file="$RUNNER_TEMP/brandywine-e2e/server.pid"
+          if [ -f "$pid_file" ]; then
+            kill "$(cat "$pid_file")" 2>/dev/null || true
+          fi
+
+      - name: Upload e2e diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-diagnostics
+          path: |
+            app/playwright-report/
+            app/test-results/
+            ${{ runner.temp }}/brandywine-e2e/server.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backup-restore:
+    name: CLI — backup restore integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Self-contained: fake docker, throwaway temp dirs, no services or secrets
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh tests/restore-integrity.sh
+      - run: sh tests/auto-backup.sh
+      - run: sh tests/backup-readiness.sh
+
   worker:
-    name: Worker — types
+    name: Worker — types, tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -46,3 +172,5 @@ jobs:
           cache-dependency-path: worker/package-lock.json
       - run: npm ci
       - run: npm run check
+      # Builds dist/ and runs the node:test suites against it (tests/*.mjs)
+      - run: npm test

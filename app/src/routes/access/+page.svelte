@@ -12,8 +12,23 @@
 	}
 
 	const logoSrc = $derived(assetSrc(data.brand.logoPath));
-	const accent = $derived(data.brand.primaryColor || '#4A1204');
+	const accent = $derived(data.brand.primaryColor || '#92234A');
 	const locale = $derived(data.language);
+
+	// Share-link copy, inline per manual language
+	const linkText = {
+		en: {
+			title: 'Shared link required',
+			missing: (name: string) => `${name} is shared through personal links. Open the link you received, or ask the brand team for a new one.`,
+			invalid: 'This link has expired or was revoked. Ask the brand team for a new link.',
+		},
+		cs: {
+			title: 'Je potřeba sdílený odkaz',
+			missing: (name: string) => `${name} se sdílí přes osobní odkazy. Otevřete odkaz, který jste dostali, nebo požádejte tým značky o nový.`,
+			invalid: 'Platnost odkazu vypršela nebo byl zrušen. Požádejte tým značky o nový odkaz.',
+		},
+	} as const;
+	const lt = $derived(linkText[locale === 'cs' ? 'cs' : 'en']);
 </script>
 
 <svelte:head>
@@ -30,25 +45,33 @@
 		{/if}
 
 		<div class="lock-icon"><IconLock size={20} stroke={1.8} /></div>
-		<h1 id="access-title">{m.access_title({}, { locale })}</h1>
-		<p>{m.access_sub({ name: data.brand.name }, { locale })}</p>
+		{#if data.mode === 'token'}
+			<h1 id="access-title">{lt.title}</h1>
+			<p>{lt.missing(data.brand.name)}</p>
+			{#if data.linkState === 'invalid'}
+				<div class="error" role="alert">{lt.invalid}</div>
+			{/if}
+		{:else}
+			<h1 id="access-title">{m.access_title({}, { locale })}</h1>
+			<p>{m.access_sub({ name: data.brand.name }, { locale })}</p>
 
-		{#if form?.error}
-			<div class="error" role="alert">{form.error}</div>
+			{#if form?.error}
+				<div class="error" role="alert">{form.error}</div>
+			{/if}
+
+			<form method="POST">
+				<input type="hidden" name="returnTo" value={form?.returnTo ?? data.returnTo} />
+				<label for="manual-password">{m.access_password({}, { locale })}</label>
+				<input
+					id="manual-password"
+					name="password"
+					type="password"
+					required
+					autocomplete="current-password"
+				/>
+				<button type="submit">{m.access_submit({}, { locale })} <IconArrowRight size={16} stroke={2} /></button>
+			</form>
 		{/if}
-
-		<form method="POST">
-			<input type="hidden" name="returnTo" value={form?.returnTo ?? data.returnTo} />
-			<label for="manual-password">{m.access_password({}, { locale })}</label>
-			<input
-				id="manual-password"
-				name="password"
-				type="password"
-				required
-				autocomplete="current-password"
-			/>
-			<button type="submit">{m.access_submit({}, { locale })} <IconArrowRight size={16} stroke={2} /></button>
-		</form>
 	</section>
 </main>
 
@@ -72,7 +95,7 @@
 	.brand-logo { display: block; max-width: 160px; max-height: 52px; margin-bottom: 32px; object-fit: contain; object-position: left center; }
 	.brand-mark { width: 46px; height: 46px; margin-bottom: 32px; display: grid; place-items: center; border-radius: var(--radius-lg); background: var(--access-accent); color: white; font-weight: 600; }
 	.lock-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--access-accent) 10%, white); color: var(--access-accent); }
-	h1 { margin: 18px 0 8px; font-size: 1.6rem; line-height: 1.15; letter-spacing: -.03em; }
+	h1 { margin: 18px 0 8px; font-size: 1.6rem; line-height: 1.15; letter-spacing: 0em; }
 	p { margin: 0 0 28px; color: #6f6f6f; line-height: 1.55; }
 	form { display: grid; gap: 10px; }
 	label { font-size: var(--text-sm); font-weight: 600; }

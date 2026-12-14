@@ -7,9 +7,11 @@ import { eq } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import { hashPassword } from '$server/auth';
 import {
+	findActiveManualShareLink,
 	hasManualAccessGrant,
 	manualAccessGrant,
 	MANUAL_ACCESS_COOKIE,
+	MANUAL_SHARE_COOKIE,
 	safeReturnPath,
 	verifyManualPassword
 } from '$server/manual-access';
@@ -19,13 +21,9 @@ const COOKIE_MAX_AGE = 60 * 60 * 12;
 export const load: PageServerLoad = async ({ cookies, url }) => {
 	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
 	const returnTo = safeReturnPath(url.searchParams.get('return'));
+	const mode = settings?.accessMode ?? 'public';
 
-	if (!settings || settings.accessMode !== 'password') redirect(302, returnTo);
-	if (hasManualAccessGrant(cookies.get(MANUAL_ACCESS_COOKIE), settings.accessPassword)) {
-		redirect(302, returnTo);
-	}
-
-	return {
+	const brandData = settings && {
 		returnTo,
 		language: toManualLanguage(settings.defaultLanguage),
 		brand: {
@@ -34,6 +32,37 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 			primaryColor: settings.primaryColor
 		}
 	};
+
+	// ── Share link (token mode) ─────────────────────────────────────────────
+	// /access?token=… exchanges the link for an httpOnly cookie and drops the
+	// token from the address bar. The cookie is re-checked on every request.
+	if (mode === 'token' && brandData) {
+		const token = url.searchParams.get('token');
+		if (token) {
+			const link = await findActiveManualShareLink(token);
+			if (link?.expiresAt) {
+				cookies.set(MANUAL_SHARE_COOKIE, token, {
+					path: '/',
+					httpOnly: true,
+					sameSite: 'lax',
+					secure: process.env.NODE_ENV === 'production',
+					expires: new Date(link.expiresAt)
+				});
+				redirect(303, returnTo);
+			}
+			cookies.delete(MANUAL_SHARE_COOKIE, { path: '/' });
+			return { ...brandData, mode: 'token' as const, linkState: 'invalid' as const };
+		}
+		if (await findActiveManualShareLink(cookies.get(MANUAL_SHARE_COOKIE))) redirect(302, returnTo);
+		return { ...brandData, mode: 'token' as const, linkState: 'missing' as const };
+	}
+
+	if (!settings || mode !== 'password' || !brandData) redirect(302, returnTo);
+	if (hasManualAccessGrant(cookies.get(MANUAL_ACCESS_COOKIE), settings.accessPassword)) {
+		redirect(302, returnTo);
+	}
+
+	return { ...brandData, mode: 'password' as const, linkState: null };
 };
 
 export const actions: Actions = {

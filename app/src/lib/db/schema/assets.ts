@@ -1,4 +1,4 @@
-import { pgTable, text, integer, bigint, jsonb, timestamp, index } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { createId } from '../id';
@@ -52,4 +52,35 @@ export const assetVersions = pgTable('asset_versions', {
 	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 }, (t) => [
 	index('idx_asset_versions_asset_id').on(t.assetId),
+]);
+
+/** Lifecycle of one derived output; see migration 0034_media.sql */
+export type AssetJobStatus = 'pending' | 'processing' | 'ready' | 'failed';
+
+/**
+ * Durable record of a derived output (preview, validation, conversion) for one
+ * original. The row is written together with the asset, so a Redis or worker
+ * outage cannot lose the request: the worker re-enqueues pending rows. One row
+ * per asset and kind; `sourcePath` pins the original the output belongs to and
+ * `generation` is bumped on every reset so a stale run cannot overwrite it.
+ */
+export const assetJobs = pgTable('asset_jobs', {
+	id: text('id').primaryKey().$defaultFn(createId),
+	assetId: text('asset_id')
+		.notNull()
+		.references(() => assets.id, { onDelete: 'cascade' }),
+	kind: text('kind').notNull(),
+	sourcePath: text('source_path').notNull(),
+	status: text('status').$type<AssetJobStatus>().notNull().default('pending'),
+	generation: integer('generation').notNull().default(1),
+	attempts: integer('attempts').notNull().default(0),
+	error: text('error'),
+	enqueuedAt: timestamp('enqueued_at', { withTimezone: true }),
+	startedAt: timestamp('started_at', { withTimezone: true }),
+	finishedAt: timestamp('finished_at', { withTimezone: true }),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (t) => [
+	uniqueIndex('uq_asset_jobs_asset_kind').on(t.assetId, t.kind),
+	index('idx_asset_jobs_open').on(t.status, t.updatedAt).where(sql`${t.status} IN ('pending', 'processing')`),
 ]);

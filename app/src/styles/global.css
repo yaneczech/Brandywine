@@ -12,30 +12,34 @@
 
 :root {
 	/* ── Brand (set at runtime from brand settings; identity only, not UI) ── */
-	--brand: #4A1204;
+	--brand: #92234A;
 	--brand-light: #7a2208;
 
-	/* ── Neutrals — warm, paper-like greys ───────────────────────────────── */
-	--color-bg: #f7f7f5;
-	--color-surface: #ffffff;
-	--color-surface-raised: #f1f1ee;
-	--color-surface-sunken: #ecebe8;
-	--color-surface-overlay: rgba(255, 255, 255, 0.88);
+	/* ── Neutrals — warm porcelain surfaces, charcoal ink ────────────────── */
+	--color-bg: #f6f4f0;
+	--color-surface: #fffefc;
+	--color-surface-raised: #f0ede8;
+	--color-surface-sunken: #eae6e0;
+	--color-surface-overlay: rgba(255, 254, 252, 0.9);
 
-	--color-border: #e6e5e1;
-	--color-border-strong: #d4d3ce;
+	--color-border: #e4dfd8;
+	--color-border-strong: #d2cbc2;
+	--color-rule: #e9e5df;        /* fine structural hairlines (shell, grids) */
 
-	--color-text: #141414;
-	--color-text-secondary: #52524e;
-	--color-muted: #686863;       /* ≥ 4.5:1 on bg, raised and sunken surfaces */
-	--color-placeholder: #a9a8a3;
+	--color-text: #1c1a19;        /* charcoal, ~16:1 on bg */
+	--color-text-secondary: #4d4844;
+	--color-muted: #68615b;       /* ≥ 4.5:1 on bg, raised and sunken surfaces */
+	--color-placeholder: #a39b93;
 
 	/* ── Action — the brand's own colour, used sparingly: primary actions,
 	      active states, focus. Surfaces stay neutral so the brand is framed,
 	      not repainted. --color-accent-contrast is set at runtime (light or
 	      dark text depending on the brand colour's luminance). ─────────── */
 	--color-accent-contrast: #ffffff;
-	--color-hover: rgba(20, 20, 20, 0.045);
+	/* Interaction tints lean towards deep wine so hover reads warm, not grey */
+	--color-hover: rgba(60, 26, 34, 0.045);
+	--color-pressed: rgba(60, 26, 34, 0.08);
+	--color-scrim: rgba(28, 22, 22, 0.32);
 
 	/* ── State — desaturated, never shouting ─────────────────────────────── */
 	--color-danger: #b42318;
@@ -68,6 +72,7 @@
 	--text-4xl: 2.25rem;    /* 36 */
 	--text-5xl: 3rem;       /* 48 */
 	--text-display: clamp(2.75rem, 1.6rem + 3.6vw, 4.75rem);
+	--text-page-title: clamp(1.1875rem, 1.05rem + 0.55vw, 1.375rem); /* 19 → 22 */
 
 	--weight-regular: 400;
 	--weight-medium: 500;
@@ -78,9 +83,9 @@
 	--leading-normal: 1.5;
 	--leading-relaxed: 1.65;
 
-	--tracking-display: -0.035em;
-	--tracking-tight: -0.02em;
-	--tracking-snug: -0.01em;
+	--tracking-display: 0em;
+	--tracking-tight: 0em;
+	--tracking-snug: 0em;
 	--tracking-eyebrow: 0.08em;
 
 	/* ── Space — 4px grid ────────────────────────────────────────────────── */
@@ -124,6 +129,13 @@
 	--control-h-sm: 30px;
 	--control-h: 36px;
 	--control-h-lg: 44px;
+	--touch-target: 44px;
+	--touch-target-sm: 32px;
+	--mobile-bar-height: 52px;
+	/* Fluid admin page gutters: 16 → 48 horizontal, 20 → 40 top */
+	--page-pad-x: clamp(var(--space-4), 1rem + 2.5vw, var(--space-12));
+	--page-pad-top: clamp(var(--space-5), 0.75rem + 2vw, var(--space-10));
+	--page-pad-bottom: clamp(var(--space-10), 2rem + 2vw, var(--space-16));
 }
 
 /* Accent tokens derive from --brand. They are declared on every element
@@ -245,6 +257,63 @@ select.input {
 }
 .input::placeholder { color: var(--color-placeholder); }
 .input:hover:not(:focus):not(:disabled) { border-color: var(--color-border-strong); }
+.joined-field {
+	display: flex;
+	align-items: stretch;
+	min-width: 0;
+	min-height: var(--touch-target);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+	box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.joined-field:focus-within {
+	box-shadow: inset 0 0 0 1px var(--color-border-focus), var(--focus-ring);
+}
+.joined-field > input {
+	flex: 1;
+	width: 0;
+	min-width: 0;
+	padding: 0 var(--space-3);
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--text-base);
+}
+.joined-field > .joined-field-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	flex: none;
+	min-width: var(--touch-target);
+	padding: 0 var(--space-3);
+	border: 0;
+	border-start-end-radius: var(--radius);
+	border-end-end-radius: var(--radius);
+	background: var(--color-hover);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--text-sm);
+	white-space: nowrap;
+	cursor: pointer;
+}
+.joined-field > .joined-field-action:hover {
+	background: var(--color-surface-raised);
+}
+.joined-field > .joined-field-action-primary {
+	background: var(--color-accent);
+	color: var(--color-accent-contrast);
+}
+.joined-field > .joined-field-action-primary:hover {
+	background: color-mix(in srgb, var(--color-accent) 90%, var(--color-text));
+}
+.joined-field > .joined-field-action:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: -4px;
+}
+
 .input:focus {
 	border-color: var(--color-border-focus);
 	box-shadow: var(--focus-ring);
@@ -370,9 +439,12 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after {
 		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
 		scroll-behavior: auto !important;
 	}
+	.btn:active:not(:disabled) { transform: none; }
 }
 
 /* ── Spinner ──────────────────────────────────────────────────────────────── */
@@ -396,3 +468,24 @@ kbd {
 	animation: ui-shimmer 1.4s ease-in-out infinite;
 }
 @keyframes ui-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+
+.admin-help-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 32px;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
+.admin-help-link:hover {
+	color: var(--color-text);
+}
+
+@media (pointer: coarse) {
+	.admin-help-link {
+		min-height: 44px;
+	}
+}

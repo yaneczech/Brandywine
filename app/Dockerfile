@@ -15,6 +15,9 @@ RUN npm prune --omit=dev --ignore-scripts
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+# adapter-node rejects bodies over 512K by default. Allow the 200 MiB per-file
+# upload limit (api/assets) plus multipart overhead; Caddy caps at 210MB.
+ENV BODY_SIZE_LIMIT=201M
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json .

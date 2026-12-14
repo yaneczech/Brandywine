@@ -17,4 +17,14 @@ describe('manualPagePath', () => {
 		expect(manualPagePath(pages[0], pages)).toBe('/');
 		expect(manualPagePath(pages[3], pages)).toBe('/intro');
 	});
+	it('never prefixes public paths with /manual (regression: admin labels showed /manual/... 404s)', () => {
+		const withBarvy = [...pages, { id: 'barvy', parentId: 'home', slug: 'barvy' }];
+		expect(manualPagePath(withBarvy[0], withBarvy)).toBe('/');
+		expect(manualPagePath(withBarvy[4], withBarvy)).toBe('/barvy');
+		for (const p of withBarvy) {
+			const path = manualPagePath(p, withBarvy);
+			expect(path.startsWith('/')).toBe(true);
+			expect(path).not.toMatch(/^\/manual(\/|$)/);
+		}
+	});
 });

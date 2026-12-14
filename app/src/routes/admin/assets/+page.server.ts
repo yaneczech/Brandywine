@@ -1,7 +1,38 @@
 import type { PageServerLoad } from './$types';
 import { db } from '$db';
-import { assets, folders } from '$db/schema';
-import { desc, count, eq, asc } from 'drizzle-orm';
+import { assets, assetJobs, folders, type AssetJobStatus } from '$db/schema';
+import { desc, count, eq, asc, inArray, min, sql } from 'drizzle-orm';
+
+export type AssetJobView = {
+	kind: string;
+	status: AssetJobStatus;
+	attempts: number;
+	error: string | null;
+	updatedAt: Date;
+};
+
+export type MediaQueueSummary = {
+	pending: number;
+	processing: number;
+	failed: number;
+	/** Oldest waiting or running output; long waits suggest a stopped worker */
+	oldestOpenAt: Date | null;
+};
+
+/** Pure: folds the per-status rows of the summary query. Exported for tests. */
+function summarizeMediaJobs(
+	rows: { status: string; total: number; oldest: Date | string | null }[],
+): MediaQueueSummary {
+	const summary: MediaQueueSummary = { pending: 0, processing: 0, failed: 0, oldestOpenAt: null };
+	for (const r of rows) {
+		if (r.status === 'pending' || r.status === 'processing' || r.status === 'failed') summary[r.status] = Number(r.total);
+		if ((r.status === 'pending' || r.status === 'processing') && r.oldest) {
+			const at = new Date(r.oldest);
+			if (!summary.oldestOpenAt || at < summary.oldestOpenAt) summary.oldestOpenAt = at;
+		}
+	}
+	return summary;
+}
 
 export type FolderWithCount = {
 	id: string;
@@ -77,8 +108,38 @@ export const load: PageServerLoad = async () => {
 		db.select({ total: count() }).from(assets),
 	]);
 
+	const ids = assetRows.map((a) => a.id);
+	const [jobRows, summaryRows] = await Promise.all([
+		ids.length
+			? db.select({
+				assetId:   assetJobs.assetId,
+				kind:      assetJobs.kind,
+				status:    assetJobs.status,
+				attempts:  assetJobs.attempts,
+				error:     assetJobs.error,
+				updatedAt: assetJobs.updatedAt,
+			}).from(assetJobs).where(inArray(assetJobs.assetId, ids))
+			: Promise.resolve([]),
+		db.select({
+			status: assetJobs.status,
+			total:  count(),
+			// updatedAt: last (re)request or start, so a retry restarts the clock
+			oldest: min(assetJobs.updatedAt),
+		}).from(assetJobs)
+			.where(sql`${assetJobs.status} <> 'ready'`)
+			.groupBy(assetJobs.status),
+	]);
+
+	const jobsByAsset = new Map<string, AssetJobView[]>();
+	for (const { assetId, ...job } of jobRows) {
+		const list = jobsByAsset.get(assetId) ?? [];
+		list.push(job);
+		jobsByAsset.set(assetId, list);
+	}
+
 	return {
-		assets: assetRows,
+		assets: assetRows.map((a) => ({ ...a, jobs: jobsByAsset.get(a.id) ?? [] })),
+		mediaQueue: summarizeMediaJobs(summaryRows),
 		folderTree: buildTree(folderRows as FolderWithCount[]),
 		folderList: folderRows as FolderWithCount[],
 		tags: collectTags(assetRows as { tags: string[] | null }[]),

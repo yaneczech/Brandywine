@@ -64,9 +64,9 @@
 					<button class="btn-ghost sm" onclick={() => updateVariants(moveItem(logoVariants, i, i - 1))} disabled={i === 0} aria-label={m.editor_move_up()}>↑</button>
 					<button class="btn-ghost sm danger" onclick={() => updateVariants(logoVariants.filter((_, j) => j !== i))} aria-label={m.be_remove_variant()}>✕</button>
 				</div>
-				<div class="input-with-btn">
-					<input type="text" value={v.url} placeholder="/uploads/…logo.svg" oninput={e => patchVariant(i, { url: (e.target as HTMLInputElement).value })} />
-					<button type="button" class="btn-pick" onclick={() => openPicker(`lv:${i}`)} title={m.editor_pick_asset()}><IconPhoto size={14} /></button>
+				<div class="joined-field">
+					<input type="text" value={v.url} placeholder="/uploads/…logo.svg" aria-label={m.be_logo_url()} oninput={e => patchVariant(i, { url: (e.target as HTMLInputElement).value })} />
+					<button type="button" class="joined-field-action" onclick={() => openPicker(`lv:${i}`)} aria-label={m.editor_pick_asset()} title={m.editor_pick_asset()}><IconPhoto size={14} /></button>
 				</div>
 				{#if v.url}
 					<div class="variant-preview" style="background:{v.background === 'dark' ? '#111' : /^#/.test(v.background) ? v.background : '#fff'}"><img src={v.url} alt="" /></div>
@@ -96,15 +96,6 @@
 />
 
 <style>
-	.input-with-btn {
-		display: flex;
-		gap: 4px;
-		align-items: center;
-	}
-	.input-with-btn input {
-		flex: 1;
-		min-width: 0;
-	}
 	.variant-preview { display: grid; place-items: center; height: 96px; border: 1px solid var(--color-border); border-radius: var(--radius); }
 	.variant-preview img { max-width: 70%; max-height: 64px; }
 	.sm-add { padding: 4px 8px; font-size: var(--text-xs); }

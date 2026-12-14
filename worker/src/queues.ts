@@ -2,6 +2,10 @@
  * Every queue the worker serves. To add one: write a processor in
  * src/processors/, add a definition here, and enqueue jobs with the same
  * name from the app (app/src/lib/server/queue.ts).
+ *
+ * Writes are idempotent: outputs have fixed names next to the original, and
+ * the row updates overwrite rather than append, so re-running a job after a
+ * crash leaves one result.
  */
 import { eq, sql } from 'drizzle-orm';
 import { defineQueue, toRel, type QueueDefinition } from './queue.js';
@@ -10,18 +14,26 @@ import { svgProcessor } from './processors/svg.js';
 import { logoExportProcessor } from './processors/logoExport.js';
 import { videoProcessor } from './processors/video.js';
 import { convertProcessor, type ConvertJobData } from './processors/convert.js';
-import { db, assets } from './db.js';
+import type { TrackedData } from './media.js';
+import { assets } from './db.js';
+
+// Payloads as the app enqueues them (see mediaJobSpec in media.ts). Stating them
+// once keeps `process` and `apply` on the same type instead of letting
+// inference reconcile two different shapes.
+type ThumbnailJobData = TrackedData & { mime?: string };
+type VideoJobData = TrackedData;
 
 export const queues: QueueDefinition[] = [
-	defineQueue({
+	defineQueue<ThumbnailJobData, ThumbnailResult>({
 		name: 'thumbnail',
 		process: thumbnailProcessor,
-		async onCompleted(job, result: ThumbnailResult) {
-			const assetId = job.data.assetId;
-			if (!assetId) return;
-			const relThumb = result.thumbPath ? toRel(result.thumbPath) : null;
+		async apply(tx, data, result) {
+			if (!data.assetId) return;
+			// Fails the job so it is retried and finally shown as an error
+			if (!result.thumbPath) throw new Error('No preview could be rendered from this file');
+			const relThumb = toRel(result.thumbPath);
 			const relPageThumbs = result.pageThumbs.map(toRel);
-			await db.update(assets).set({
+			await tx.update(assets).set({
 				thumbnailPath: relThumb,
 				// Merge pageCount + pageThumbs into the existing metadata (Postgres jsonb ||)
 				metadata: sql`COALESCE(${assets.metadata}, '{}'::jsonb) || ${JSON.stringify({
@@ -29,41 +41,43 @@ export const queues: QueueDefinition[] = [
 					pageThumbs: relPageThumbs,
 				})}::jsonb`,
 				updatedAt: new Date(),
-			}).where(eq(assets.id, assetId));
-			console.log(`[thumbnail] ${assetId} → ${relThumb} (${result.pageCount} page${result.pageCount !== 1 ? 's' : ''})`);
+			}).where(eq(assets.id, data.assetId));
+			console.log(`[thumbnail] ${data.assetId} → ${relThumb} (${result.pageCount} page${result.pageCount !== 1 ? 's' : ''})`);
 		},
 	}),
 
-	defineQueue({
+	defineQueue<VideoJobData, { thumbPath: string | null }>({
 		name: 'video',
 		process: videoProcessor,
-		async onCompleted(job, result: { thumbPath: string | null }) {
-			if (!result?.thumbPath || !job.data.assetId) return;
+		async apply(tx, data, result) {
+			if (!data.assetId) return;
+			if (!result?.thumbPath) throw new Error('No frame could be extracted from this video');
 			const rel = toRel(result.thumbPath);
-			await db.update(assets)
+			await tx.update(assets)
 				.set({ thumbnailPath: rel, updatedAt: new Date() })
-				.where(eq(assets.id, job.data.assetId));
-			console.log(`[video] ${job.data.assetId} → ${rel}`);
+				.where(eq(assets.id, data.assetId));
+			console.log(`[video] ${data.assetId} → ${rel}`);
 		},
 	}),
 
-	defineQueue({
+	defineQueue<ConvertJobData & TrackedData, { convertedPath: string | null }>({
 		name: 'convert',
 		process: convertProcessor,
-		async onCompleted(job: { data: ConvertJobData }, result: { convertedPath: string | null }) {
-			if (!result?.convertedPath || !job.data.assetId) return;
-			const { assetId, format } = job.data;
-			// Merge the new format into the asset's convertedPaths
-			const [row] = await db.select({ convertedPaths: assets.convertedPaths })
-				.from(assets).where(eq(assets.id, assetId)).limit(1);
-			const merged = { ...(row?.convertedPaths ?? {}), [format]: result.convertedPath };
-			await db.update(assets)
-				.set({ convertedPaths: merged, updatedAt: new Date() })
-				.where(eq(assets.id, assetId));
-			console.log(`[convert] ${assetId} → ${format}: ${result.convertedPath}`);
+		async apply(tx, data, result) {
+			if (!data.assetId) return;
+			if (!result?.convertedPath) throw new Error('Conversion produced no file');
+			// Atomic jsonb merge: concurrent WebP and AVIF results cannot drop each other
+			await tx.update(assets)
+				.set({
+					convertedPaths: sql`COALESCE(${assets.convertedPaths}, '{}'::jsonb) || jsonb_build_object(${data.format}::text, ${result.convertedPath}::text)`,
+					updatedAt: new Date(),
+				})
+				.where(eq(assets.id, data.assetId));
+			console.log(`[convert] ${data.assetId} → ${data.format}: ${result.convertedPath}`);
 		},
 	}),
 
+	// Validation only: success marks the output ready, nothing is written
 	defineQueue({ name: 'svg-process', process: svgProcessor }),
 	defineQueue({ name: 'logo-export', process: logoExportProcessor }),
 ];

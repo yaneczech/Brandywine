@@ -8,6 +8,13 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Added
 
+- Versioned brand manual releases with draft previews, history and rollback.
+- Typofix checks for formatted text, a reader-facing typesetting block, and
+  language-specific rules in Markdown and MCP.
+- Searchable Czech and English help with links from the editor and settings.
+- Read-only MCP tools for colors, typography, pages and full-manual export.
+
+
 - One-line installer (`install.sh`) and an interactive `./brandywine install`
   wizard: checks the machine, asks for a domain or local use, checks DNS and
   ports, optionally sets up e-mail, generates secrets and starts everything
@@ -20,6 +27,10 @@ releases may include breaking changes, listed under **Changed**.
   every release; installs fall back to building from source
 - `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`
   checks migrations against the installed version
+- Optional automatic backups (`COMPOSE_PROFILES=backup`): a scheduled,
+  verified snapshot in the `./brandywine backup` format with retention,
+  a freshness healthcheck and status in `./brandywine doctor`; paused
+  during `./brandywine restore`
 - Plugins: compiled plugins in the installation's `plugins/` folder, and
   runtime plugins uploaded as a zip in Admin → Plugins that work without a
   rebuild (blocks with generated editors, admin pages, API routes, event

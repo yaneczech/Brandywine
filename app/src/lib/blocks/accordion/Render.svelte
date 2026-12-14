@@ -24,7 +24,7 @@
 	.accordion-item { border-bottom: 1px solid var(--manual-border); }
 	.accordion-q {
 		display: flex; align-items: center; justify-content: space-between; gap: 16px;
-		padding: 16px 0; color: var(--manual-ink); font-weight: 500; font-size: var(--text-lg); letter-spacing: -.01em;
+		padding: 16px 0; color: var(--manual-ink); font-weight: 500; font-size: var(--text-lg); letter-spacing: 0em;
 		cursor: pointer; list-style: none;
 		transition: color .15s ease;
 	}

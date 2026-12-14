@@ -1,6 +1,9 @@
 import { colorsForSource } from '$lib/manual/color-source';
+import { formatCmyk, labelledCmyk } from '$lib/utils/color-tokens';
 import { getBlockDefinition } from '$lib/blocks';
+import { slugify } from '$lib/blocks/_shared/config';
 import { manualPagePath } from '$lib/manual/paths';
+import { fallbackBlockMarkdown } from '$lib/plugins/fallback';
 /**
  * Plain-text / Markdown view of the whole manual for AI tools (AI export,
  * llms.txt and the read-only MCP server). Everything here is derived from the
@@ -13,13 +16,14 @@ import {
 } from '$db/schema';
 import { asc, eq } from 'drizzle-orm';
 import { sanitizeRichHtml } from '$lib/utils/sanitize-rich-html';
-import { hasManualViewAccess, MANUAL_ACCESS_COOKIE } from '$server/manual-access';
+import { resolveManualAccess } from '$server/manual-access';
 import type { Cookies } from '@sveltejs/kit';
+import { loadTypofixContext, resolveLanguages, typofixBlockMarkdown, typofixMarkdown, TYPOFIX_BLOCK_TYPE, type TypofixContext } from '$server/typofix';
+import { blockLanguages } from '$lib/typofix/view';
 
 /** Same gate as the public manual, for endpoints outside the manual layout. */
 export async function canReadManual(user: App.Locals['user'], cookies: Cookies): Promise<boolean> {
-	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
-	return hasManualViewAccess(settings, user, cookies.get(MANUAL_ACCESS_COOKIE));
+	return (await resolveManualAccess({ locals: { user }, cookies })).allowed;
 }
 
 type Page = typeof manualPages.$inferSelect;
@@ -36,6 +40,10 @@ export type ManualSnapshot = {
 	fonts: (typeof typographyFonts.$inferSelect)[];
 	styles: (typeof typographyStyles.$inferSelect)[];
 	assets: { id: string; filename: string; mime: string; storagePath: string; folderId: string | null; tags: string[] | null }[];
+	/** Typofix rules for the manual language, from the same settings row as the rest. */
+	typofix?: TypofixContext;
+	/** Other languages selected by typofix_rules blocks (summary lines only; never the full rule list). */
+	typofixLanguages?: Record<string, TypofixContext>;
 };
 
 export async function loadManualSnapshot(origin: string): Promise<ManualSnapshot> {
@@ -52,12 +60,45 @@ export async function loadManualSnapshot(origin: string): Promise<ManualSnapshot
 			folderId: assets.folderId, tags: assets.tags,
 		}).from(assets).orderBy(asc(assets.filename)),
 	]);
+	// Only languages a placed typofix_rules block selected are resolved beyond the manual language
+	const selected = blocks.filter((b) => b.type === TYPOFIX_BLOCK_TYPE).flatMap((b) => blockLanguages(b.config));
+	const typofix = await loadTypofixContext(settings);
+	const extra = [...new Set(selected)].filter((language) => language !== typofix.language);
+	const resolved = extra.length ? await resolveLanguages(extra, settings) : new Map<string, TypofixContext>();
 	return {
 		brandName: settings?.name ?? 'Brand',
 		origin,
 		pages: pages.filter((p) => isReachable(p, pages)),
 		blocks, colors: colorRows, palettes, fonts, styles, assets: assetRows,
+		typofix,
+		typofixLanguages: Object.fromEntries(resolved),
 	};
+}
+
+/** The "Typography rules" section — same text in MCP and the Markdown export. */
+export function typographyRulesMarkdown(snap: ManualSnapshot, headingLevel = 2): string {
+	return snap.typofix ? typofixMarkdown(snap.typofix, headingLevel) : '';
+}
+
+/** Brand colours only — what `colorsMarkdown` needs (MCP get_colors). */
+export type ManualColors = Pick<ManualSnapshot, 'colors' | 'palettes'>;
+
+/**
+ * Colours and palettes without the rest of the manual: no pages, blocks,
+ * typography or asset library are read. Call only after the access check.
+ */
+export async function loadManualColors(): Promise<ManualColors> {
+	const [colorRows, palettes] = await Promise.all([
+		db.select().from(colors).orderBy(asc(colors.order), asc(colors.name)),
+		db.select().from(colorPalettes).orderBy(asc(colorPalettes.order)),
+	]);
+	return { colors: colorRows, palettes };
+}
+
+/** Brand name for the MCP handshake, without loading the manual. */
+export async function loadBrandName(): Promise<string> {
+	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
+	return settings?.name ?? 'Brand';
 }
 
 /** A page is public only when its whole ancestor chain is enabled. */
@@ -118,21 +159,13 @@ export function pagePath(page: Page, pages: Page[]): string {
 	return manualPagePath(page, pages);
 }
 
-function hexToCmyk(hex: string) {
-	const h = hex.replace('#', '');
-	const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-	const k = 1 - Math.max(r, g, b);
-	if (k >= 0.999) return { c: 0, m: 0, y: 0, k: 100 };
-	const f = (v: number) => Math.round(((1 - v - k) / (1 - k)) * 100);
-	return { c: f(r), m: f(g), y: f(b), k: Math.round(k * 100) };
-}
 
 function hexToRgb(hex: string) {
 	const h = hex.replace('#', '');
 	return `${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}`;
 }
 
-export function colorsMarkdown(snap: ManualSnapshot, source = 'all'): string {
+export function colorsMarkdown(snap: ManualColors, source = 'all'): string {
 	const list = colorsForSource(snap.colors, snap.palettes, source);
 	const groups = [null, ...snap.palettes].map((palette) => ({
 		name: palette?.name ?? null,
@@ -143,8 +176,8 @@ export function colorsMarkdown(snap: ManualSnapshot, source = 'all'): string {
 			const refs = (c.productionRefs ?? []).map((r) => `${r.label || r.type}: ${r.value}`);
 			if (!refs.length && c.pantoneRef) refs.push(`Pantone: ${c.pantoneRef}`);
 			if (!refs.length && c.ralRef) refs.push(`RAL: ${c.ralRef}`);
-			const k = c.cmyk ?? hexToCmyk(c.hex);
-			const cmyk = `${k.c} ${k.m} ${k.y} ${k.k}`;
+			const labelled = labelledCmyk(c.hex, c.cmyk);
+			const cmyk = formatCmyk(labelled.cmyk, labelled.source);
 			return [c.name, c.hex.toUpperCase(), c.rgb ? `${c.rgb.r}, ${c.rgb.g}, ${c.rgb.b}` : hexToRgb(c.hex), cmyk, refs.join('; ')];
 		});
 		return `${g.name ? `**${g.name}**\n\n` : ''}${table(['Name', 'HEX', 'RGB', 'CMYK', 'Production'], rows)}`;
@@ -174,17 +207,53 @@ function abs(snap: ManualSnapshot, url: string): string {
 	return `${snap.origin}/uploads/${url.replace(/^\/+/, '')}`;
 }
 
-function assetList(snap: ManualSnapshot, c: Record<string, unknown>, imagesOnly = false): string {
-	const folderId = str(c.folderId) || null;
-	const tags = str(c.tags).split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-	return snap.assets
-		.filter((a) => (!imagesOnly || a.mime.startsWith('image/')) && (!folderId || a.folderId === folderId) && tags.every((t) => (a.tags ?? []).includes(t)))
-		.slice(0, 100)
-		.map((a) => `- [${a.filename}](${abs(snap, a.storagePath)})`)
-		.join('\n');
+/** Files listed per gallery/download block; the rest is reachable by `assetOffset` (MCP get_page) or on the page. */
+export const ASSET_LIST_LIMIT = 100;
+
+export type PageMarkdownOptions = {
+	/** Skip this many files in each gallery/download list (pagination) */
+	assetOffset?: number;
+	/** Render only this block of the page (MCP get_page `block`) */
+	blockId?: string;
+	/** For the MCP server: truncation notes name the get_page call that returns the next files */
+	mcp?: boolean;
+};
+
+/** Public link to a block: the page URL with the block's anchor, when it has one. */
+export function blockUrl(block: Block, snap: ManualSnapshot): string {
+	const page = snap.pages.find((p) => p.id === block.pageId);
+	const c = (block.config ?? {}) as Record<string, unknown>;
+	const anchor = block.anchor ?? (str(c.heading) ? slugify(str(c.heading)) : '');
+	return `${snap.origin}${page ? pagePath(page, snap.pages) : '/'}${anchor ? `#${anchor}` : ''}`;
 }
 
-export function blockMarkdown(block: Block, snap: ManualSnapshot): string {
+function assetList(snap: ManualSnapshot, c: Record<string, unknown>, imagesOnly = false, block?: Block, options: PageMarkdownOptions = {}): string {
+	const folderId = str(c.folderId) || null;
+	const tags = str(c.tags).split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+	const matches = snap.assets
+		.filter((a) => (!imagesOnly || a.mime.startsWith('image/')) && (!folderId || a.folderId === folderId) && tags.every((t) => (a.tags ?? []).includes(t)));
+	const total = matches.length;
+	const offset = Math.max(0, Math.floor(Number(options.assetOffset) || 0));
+	const shown = matches.slice(offset, offset + ASSET_LIST_LIMIT);
+	const lines = shown.map((a) => `- [${a.filename}](${abs(snap, a.storagePath)})`);
+	if (offset === 0 && shown.length === total) return lines.join('\n');
+
+	// Truncated or paged: say which part this is and where the rest is
+	const range = shown.length
+		? `Showing files ${offset + 1}–${offset + shown.length} of ${total}.`
+		: `No files from position ${offset + 1}; this list has ${total}.`;
+	const next = offset + shown.length;
+	const parts = [range];
+	if (next < total && block) {
+		parts.push(options.mcp
+			? `Next files: call get_page with {"id":"${block.pageId}","block":"${block.id}","offset":${next}}.`
+			: `Full list: ${blockUrl(block, snap)}`);
+	}
+	lines.push(`\n_${parts.join(' ')}_`);
+	return lines.join('\n').trim();
+}
+
+export function blockMarkdown(block: Block, snap: ManualSnapshot, options: PageMarkdownOptions = {}): string {
 	const c = (block.config ?? {}) as Record<string, unknown>;
 	const out: string[] = [];
 	if (str(c.heading)) out.push(`### ${str(c.heading)}`);
@@ -194,23 +263,40 @@ export function blockMarkdown(block: Block, snap: ManualSnapshot): string {
 	if (intro) out.push(intro);
 	if (str(c.calloutText)) out.push(`> ${str(c.calloutText)}`);
 
-	const body = getBlockDefinition(block.type)?.toMarkdown?.(c, {
-		blockId: block.id,
-		origin: snap.origin,
-		str, arr, table, richContent,
-		abs: (url) => abs(snap, url),
-		colorsMarkdown: (source) => colorsMarkdown(snap, source),
-		typographyMarkdown: (fontIds) => typographyMarkdown(snap, fontIds),
-		colors: snap.colors,
-		fonts: snap.fonts,
-		assetList: (config, imagesOnly) => assetList(snap, config, imagesOnly),
-	}) ?? '';
+	const definition = getBlockDefinition(block.type);
+	let body: string;
+	if (!definition) {
+		// Type not registered (plugin disabled or removed): keep the block's text
+		body = fallbackBlockMarkdown(c);
+	} else {
+		try {
+			body = definition.toMarkdown?.(c, {
+				blockId: block.id,
+				origin: snap.origin,
+				str, arr, table, richContent,
+				abs: (url) => abs(snap, url),
+				colorsMarkdown: (source) => colorsMarkdown(snap, source),
+				typographyMarkdown: (fontIds) => typographyMarkdown(snap, fontIds),
+				typofixSummary: (languages) => (snap.typofix ? typofixBlockMarkdown(snap.typofix, languages, snap.typofixLanguages) : ''),
+				colors: snap.colors,
+				fonts: snap.fonts,
+				assetList: (config, imagesOnly) => assetList(snap, config, imagesOnly, block, options),
+			}) ?? '';
+		} catch (e) {
+			// A plugin's toMarkdown failed: one block must not break the page export
+			console.error(`[manual-export] block ${block.id} (${block.type}) toMarkdown failed:`, e);
+			body = fallbackBlockMarkdown(c);
+		}
+	}
 	if (body) out.push(body);
 	return out.join('\n\n');
 }
 
-export function pageMarkdown(page: Page, snap: ManualSnapshot, headingLevel = 2): string {
-	const blocks = snap.blocks.filter((b) => b.pageId === page.id).map((b) => blockMarkdown(b, snap)).filter(Boolean);
+export function pageMarkdown(page: Page, snap: ManualSnapshot, headingLevel = 2, options: PageMarkdownOptions = {}): string {
+	const blocks = snap.blocks
+		.filter((b) => b.pageId === page.id && (!options.blockId || b.id === options.blockId))
+		.map((b) => blockMarkdown(b, snap, options))
+		.filter(Boolean);
 	return [
 		`${'#'.repeat(headingLevel)} ${page.title}`,
 		`URL: ${snap.origin}${pagePath(page, snap.pages)}`,
@@ -237,21 +323,30 @@ export function manualMarkdown(snap: ManualSnapshot): string {
 		landing ? pageMarkdown(landing, snap, 2) : '',
 		toc && `## Contents\n\n${toc}`,
 		...ordered.map(({ page, depth }) => pageMarkdown(page, snap, Math.min(2 + depth, 4))),
+		typographyRulesMarkdown(snap),
 	].filter(Boolean).join('\n\n') + '\n';
 }
 
+/**
+ * Pages containing every query word (accent- and case-insensitive), best first.
+ * Each page's Markdown is built once; `markdown` is returned so callers can
+ * cut excerpts without rendering the page again.
+ */
 export function searchManual(snap: ManualSnapshot, query: string, limit = 10) {
 	const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 	const terms = norm(query).split(/\s+/).filter(Boolean);
 	if (!terms.length) return [];
 	return snap.pages
 		.map((page) => {
-			const text = norm(pageMarkdown(page, snap));
+			const markdown = pageMarkdown(page, snap);
+			const text = norm(markdown);
 			const title = norm(page.title);
 			const score = terms.reduce((sum, t) => sum + (title.includes(t) ? 5 : 0) + (text.split(t).length - 1), 0);
-			return { page, score };
+			const matchesAll = terms.every((t) => text.includes(t));
+			return { page, score, markdown, matchesAll };
 		})
-		.filter((r) => r.score > 0 && terms.every((t) => norm(pageMarkdown(r.page, snap)).includes(t)))
+		.filter((r) => r.score > 0 && r.matchesAll)
 		.sort((a, b) => b.score - a.score)
-		.slice(0, limit);
+		.slice(0, limit)
+		.map(({ page, score, markdown }) => ({ page, score, markdown }));
 }

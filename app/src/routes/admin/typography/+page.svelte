@@ -2,10 +2,12 @@
 	import { toast } from '$lib/ui/toast.svelte';
 	import { ask } from '$lib/ui/dialog.svelte';
 	import Modal from '$lib/components/ui/Modal.svelte';
+	import TypofixSettings from '$lib/components/admin/TypofixSettings.svelte';
 	import type { PageData } from './$types';
 	import { invalidateAll } from '$app/navigation';
 	import { checkContrast } from '$lib/utils/colors';
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		IconPlus, IconPencil, IconTrash, IconX, IconDownload, IconUpload,
@@ -268,12 +270,15 @@
 		);
 	}
 
+	// Never render negative tracking: <=0 or unset → normal, positive preserved.
+	const ls = (v: number | null | undefined) => (typeof v === 'number' && v > 0 ? `${v}em` : 'normal');
+
 	// ── Style CRUD ─────────────────────────────────────────────────────────────
 	const DEFAULT_STYLES = [
-		{ name: 'Display', tag: 'h1', size: 56, lineHeight: 1.1, tracking: -0.02, weight: 700 },
-		{ name: 'H1',      tag: 'h1', size: 40, lineHeight: 1.2, tracking: -0.02, weight: 700 },
-		{ name: 'H2',      tag: 'h2', size: 32, lineHeight: 1.25, tracking: -0.01, weight: 600 },
-		{ name: 'H3',      tag: 'h3', size: 24, lineHeight: 1.3,  tracking: -0.01, weight: 600 },
+		{ name: 'Display', tag: 'h1', size: 56, lineHeight: 1.1, tracking: 0, weight: 700 },
+		{ name: 'H1',      tag: 'h1', size: 40, lineHeight: 1.2, tracking: 0, weight: 700 },
+		{ name: 'H2',      tag: 'h2', size: 32, lineHeight: 1.25, tracking: 0, weight: 600 },
+		{ name: 'H3',      tag: 'h3', size: 24, lineHeight: 1.3,  tracking: 0, weight: 600 },
 		{ name: 'H4',      tag: 'h4', size: 20, lineHeight: 1.35, tracking: 0,     weight: 600 },
 		{ name: 'H5',      tag: 'h5', size: 16, lineHeight: 1.4,  tracking: 0,     weight: 600 },
 		{ name: 'Body',    tag: 'p',  size: 16, lineHeight: 1.6,  tracking: 0,     weight: 400 },
@@ -351,15 +356,27 @@
 		const reordered = [...sorted];
 		const [moved] = reordered.splice(fromIdx, 1);
 		reordered.splice(toIdx, 0, moved);
-		// Optimistic update — show new order immediately
-		fonts = fonts.map(font => font.id !== fontId ? font : {
-			...font,
-			styles: reordered.map((s, i) => ({ ...s, order: i }))
+		// Optimistic update — the dragged (possibly theme-filtered) styles swap
+		// among the slots they occupy; styles hidden by the filter stay put.
+		const listed = new Set(reordered.map(s => s.id));
+		fonts = fonts.map(font => {
+			if (font.id !== fontId) return font;
+			let next = 0;
+			const all = [...font.styles].sort((a, b) => a.order - b.order);
+			return { ...font, styles: all.map(s => listed.has(s.id) ? reordered[next++] : s).map((s, i) => ({ ...s, order: i })) };
 		});
-		// Persist to server, then refresh to confirm
-		await Promise.all(reordered.map((s, i) =>
-			api('PATCH', `/api/typography/fonts/${fontId}/styles/${s.id}`, { order: i })
-		)).catch(() => {});
+		// Persist in one transaction (K5): all or nothing, rejected if the
+		// order changed elsewhere meanwhile. Refresh shows what was stored.
+		try {
+			await api('POST', `/api/typography/fonts/${fontId}/styles/reorder`, {
+				ids: reordered.map(s => s.id),
+				expected: sorted.map(s => s.id)
+			});
+		} catch {
+			toast.error(getLocale() === 'cs'
+				? 'Nové pořadí stylů se nepodařilo uložit (mohl je mezitím změnit někdo jiný). Zobrazujeme uložené pořadí.'
+				: 'The new style order could not be saved (it may have been changed elsewhere). Showing the saved order.');
+		}
 		await refresh();
 	}
 
@@ -489,12 +506,14 @@
 			<h1 class="page-title">{m.admin_typography()}</h1>
 			<p class="page-sub">{fonts.length} {fonts.length === 1 ? m.typo_stat_one() : m.typo_stat_many()}</p>
 		</div>
-		<div class="topbar-actions">
-			<button class="action-btn action-btn-primary" onclick={openAddFont}>
-				<IconPlus size={13} stroke={2} />
-				{m.typo_add_font()}
-			</button>
-		</div>
+		{#if fonts.length > 0}
+			<div class="topbar-actions">
+				<button class="action-btn action-btn-primary" onclick={openAddFont}>
+					<IconPlus size={13} stroke={2} />
+					{m.typo_add_font()}
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	{#if fonts.length === 0}
@@ -505,7 +524,10 @@
 			</div>
 			<p class="empty-title">{m.typo_no_fonts()}</p>
 			<p class="empty-sub">{m.typo_no_fonts_sub()}</p>
-			<button class="action-btn action-btn-primary" onclick={openAddFont}>{m.typo_add_first_font()}</button>
+			<button class="action-btn action-btn-primary" onclick={openAddFont}>
+				<IconPlus size={13} stroke={2} />
+				{m.typo_add_first_font()}
+			</button>
 		</div>
 	{:else}
 		<!-- ── Role filter tabs ────────────────────────────────────────────── -->
@@ -554,10 +576,10 @@
 								{#if f.files?.length}
 									<span class="files-count">{f.files.length} {m.typo_sec_files().toLowerCase()}</span>
 								{/if}
-								<button class="icon-btn" onclick={() => openEditFont(f)} title={m.typo_edit_tooltip()}>
+								<button class="icon-btn" onclick={() => openEditFont(f)} title={m.typo_edit_tooltip()} aria-label="{m.typo_edit_tooltip()}: {f.name}">
 									<IconPencil size={14} stroke={1.75} />
 								</button>
-								<button class="icon-btn icon-btn-danger" onclick={() => deleteFont(f)} title={m.typo_delete_tooltip()}>
+								<button class="icon-btn icon-btn-danger" onclick={() => deleteFont(f)} title={m.typo_delete_tooltip()} aria-label="{m.typo_delete_tooltip()}: {f.name}">
 									<IconTrash size={14} stroke={1.75} />
 								</button>
 							</div>
@@ -602,8 +624,10 @@
 						<!-- Expand bar — "roleta" -->
 						<div class="font-expand-bar" role="button" tabindex="0"
 							onclick={() => toggleFont(f.id)}
-							onkeydown={(e) => e.key === 'Enter' && toggleFont(f.id)}
+							onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFont(f.id); } }}
 							title={expanded ? m.typo_collapse() : m.typo_expand()}
+							aria-label={expanded ? m.typo_collapse() : m.typo_expand()}
+							aria-expanded={expanded}
 						>
 							<span class="expand-chevron" class:open={expanded}>
 								<IconChevronDown size={13} stroke={2} />
@@ -736,7 +760,7 @@
 													<a class="icon-btn" href={downloadUrl(f.id, ff.id)} download={ff.originalName} title="Download">
 														<IconDownload size={13} stroke={1.75} />
 													</a>
-													<button class="icon-btn icon-btn-danger" onclick={() => deleteFontFile(f.id, ff.id, ff.originalName)}>
+													<button class="icon-btn icon-btn-danger" onclick={() => deleteFontFile(f.id, ff.id, ff.originalName)} title={m.typo_delete_tooltip()} aria-label="{m.typo_delete_tooltip()}: {ff.originalName}">
 														<IconX size={13} stroke={2} />
 													</button>
 												</div>
@@ -801,7 +825,7 @@
 												<span class="drag-handle" title={m.typo_drag_reorder()}>
 													<IconGripVertical size={13} stroke={1.5} />
 												</span>
-													<span class="scale-preview" style="font-family:'{f.name}',sans-serif; font-size:{Math.min(s.size ?? 16, 28)}px; font-weight:{s.weight ?? 400}; line-height:{s.lineHeight ?? 1.5}; letter-spacing:{s.tracking ?? 0}em">
+													<span class="scale-preview" style="font-family:'{f.name}',sans-serif; font-size:{Math.min(s.size ?? 16, 28)}px; font-weight:{s.weight ?? 400}; line-height:{s.lineHeight ?? 1.5}; letter-spacing:{ls(s.tracking)}">
 														{s.name}
 														{#if s.tag}<span class="scale-tag">{s.tag}</span>{/if}
 														<span class="theme-badge theme-badge-{s.theme}">{styleThemeLabel(s.theme)}</span>
@@ -826,8 +850,8 @@
 													{/if}
 												</span>
 												<span class="scale-btns">
-													<button class="icon-btn-xs" onclick={() => openEditStyle(f.id, s)} title={m.typo_edit_tooltip()}><IconPencil size={11} stroke={1.75} /></button>
-													<button class="icon-btn-xs icon-btn-xs-danger" onclick={() => deleteStyle(f.id, s)} title={m.typo_delete_tooltip()}><IconX size={11} stroke={2} /></button>
+													<button class="icon-btn-xs" onclick={() => openEditStyle(f.id, s)} title={m.typo_edit_tooltip()} aria-label="{m.typo_edit_tooltip()}: {s.name}"><IconPencil size={13} stroke={1.75} /></button>
+													<button class="icon-btn-xs icon-btn-xs-danger" onclick={() => deleteStyle(f.id, s)} title={m.typo_delete_tooltip()} aria-label="{m.typo_delete_tooltip()}: {s.name}"><IconX size={13} stroke={2} /></button>
 												</span>
 											</div>
 										{/each}
@@ -863,7 +887,7 @@
 											style="font-family:'{f.name}',sans-serif;">
 											{#each previewStylesList(f.id, f.styles) as s (s.id)}
 												<div class="preview-row"
-													style="font-size:{Math.min(s.size ?? 16, 48)}px; font-weight:{s.weight ?? 400}; line-height:{s.lineHeight ?? 1.5}; letter-spacing:{s.tracking ?? 0}em;">
+													style="font-size:{Math.min(s.size ?? 16, 48)}px; font-weight:{s.weight ?? 400}; line-height:{s.lineHeight ?? 1.5}; letter-spacing:{ls(s.tracking)};">
 													<span class="preview-label">{s.name}</span>
 													<span class="preview-text" style={previewTheme === 'dark' ? '' : `color:${stylePreviewColor(s)}`}>The quick brown fox jumps over the lazy dog</span>
 												</div>
@@ -1035,6 +1059,12 @@
 			{/each}
 		</div>
 	{/if}
+
+	<!-- Typofix: typography rules per manual language -->
+	<div id="typography-rules" style="margin-top: 40px;">
+	<a class="admin-help-link" href="/admin/help/typography" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Typografická pravidla (nová záložka)' : 'Typographic rules (new tab)'}</a>
+		<TypofixSettings />
+	</div>
 </div>
 
 <!-- ── Font modal ─────────────────────────────────────────────────────────── -->
@@ -1418,7 +1448,7 @@
 	/* ── Scale table ──────────────────────────────────────────────────────────── */
 	.scale-table { display: flex; flex-direction: column; gap: 0; margin-bottom: 16px; min-width: 0; }
 	.scale-row {
-		display: grid; grid-template-columns: 20px minmax(0, 1fr) 70px 70px 90px 90px 88px 56px;
+		display: grid; grid-template-columns: 20px minmax(0, 1fr) 70px 70px 90px 90px 88px 64px;
 		align-items: center; gap: 8px;
 		padding: 8px 0; border-bottom: 1px solid var(--color-border);
 		min-width: 0;
@@ -1451,9 +1481,9 @@
 /* ── DnD ──────────────────────────────────────────────────────────────────── */
 .drag-handle {
 	display: flex; align-items: center; justify-content: center;
-	color: var(--color-border); cursor: grab; transition: color 0.1s;
+	color: var(--color-placeholder); cursor: grab; transition: color 0.1s;
 }
-.scale-row:hover .drag-handle { color: var(--color-muted); }
+.scale-row:hover .drag-handle, .scale-row:focus-within .drag-handle { color: var(--color-muted); }
 .drag-handle:active { cursor: grabbing; }
 .scale-row.drag-over {
 	border-top: 2px solid var(--color-accent);
@@ -1577,12 +1607,18 @@
 
 .icon-btn-xs {
 	display: flex; align-items: center; justify-content: center;
-	width: 22px; height: 22px; border-radius: var(--radius-sm); border: none;
+	width: 28px; height: 28px; border-radius: var(--radius-sm); border: none;
 	background: none; cursor: pointer; color: var(--color-muted);
 	transition: background 0.1s, color 0.1s;
 }
 .icon-btn-xs:hover { background: var(--color-hover); color: var(--color-text); }
 .icon-btn-xs-danger:hover { color: var(--color-danger); }
+@media (pointer: coarse) {
+	.icon-btn, .icon-btn-xs { width: 36px; height: 36px; }
+	.scale-row { grid-template-columns: 20px minmax(0, 1fr) 70px 70px 90px 90px 88px 80px; }
+	.font-expand-bar { height: 36px; }
+	.inline-btn { min-height: 32px; }
+}
 
 .text-btn {
 	background: none; border: none; cursor: pointer; color: var(--color-accent);

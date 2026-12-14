@@ -3,6 +3,7 @@ import * as m from '$lib/paraglide/messages';
 import { IconThumbUp } from '$lib/icons';
 import Editor from './Editor.svelte';
 import Render from './Render.svelte';
+import { itemsMarkdown } from './model';
 
 export default defineBlock({
 	type: 'do_dont',
@@ -17,6 +18,5 @@ export default defineBlock({
 			if (str(item.imageUrl) && !fileExists(str(item.imageUrl))) broken(m.audit_what_item_image());
 		}
 	},
-	toMarkdown: (c, { str, arr }) => arr<{ type?: string; text?: string }>(c.items)
-		.map((i) => `- ${i.type === 'dont' ? "❌ Don't" : '✅ Do'}: ${str(i.text)}`).join('\n'),
+	toMarkdown: (c, { abs }) => itemsMarkdown(c.items, { abs }),
 });

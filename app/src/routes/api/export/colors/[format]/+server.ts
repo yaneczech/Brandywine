@@ -4,10 +4,7 @@ import { db } from '$db';
 import { colors, colorPalettes } from '$db/schema';
 import { asc, eq } from 'drizzle-orm';
 import { hexToRgb } from '$lib/utils/colors';
-
-function slug(name: string) {
-	return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
+import { buildColorTokens, cssVariables, designTokensJson, scssVariables } from '$lib/utils/color-tokens';
 
 function download(body: string, filename: string, mime: string) {
 	return new Response(body, {
@@ -23,71 +20,27 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!locals.user) error(401, 'Unauthorized');
 
 	const rows = await db
-		.select({ color: colors, palette: { name: colorPalettes.name } })
+		.select({ color: colors, palette: { id: colorPalettes.id, name: colorPalettes.name } })
 		.from(colors)
 		.leftJoin(colorPalettes, eq(colors.paletteId, colorPalettes.id))
-		.orderBy(asc(colorPalettes.order), asc(colors.order), asc(colors.name));
+		.orderBy(asc(colorPalettes.order), asc(colors.order), asc(colors.name), asc(colors.id));
+
+	const tokens = () => buildColorTokens(
+		rows.map((r) => r.color),
+		rows.flatMap((r) => (r.palette?.id ? [{ id: r.palette.id, name: r.palette.name }] : []))
+	);
 
 	switch (params.format) {
 
-		case 'css': {
-			const groups: Record<string, typeof rows> = {};
-			for (const r of rows) {
-				const group = r.palette?.name ?? 'Global';
-				(groups[group] ??= []).push(r);
-			}
-			const lines = [':root {'];
-			for (const [group, items] of Object.entries(groups)) {
-				lines.push(`\n  /* ${group} */`);
-				for (const { color: c } of items) {
-					const rgb = hexToRgb(c.hex);
-					lines.push(`  --color-${slug(c.name)}: ${c.hex};`);
-					lines.push(`  --color-${slug(c.name)}-rgb: ${rgb.r}, ${rgb.g}, ${rgb.b};`);
-				}
-			}
-			lines.push('}');
-			return download(lines.join('\n'), 'colors.css', 'text/css');
-		}
+		case 'css':
+			return download(cssVariables(tokens()), 'colors.css', 'text/css');
 
-		case 'scss': {
-			const groups: Record<string, typeof rows> = {};
-			for (const r of rows) {
-				const group = r.palette?.name ?? 'Global';
-				(groups[group] ??= []).push(r);
-			}
-			const lines: string[] = [];
-			for (const [group, items] of Object.entries(groups)) {
-				lines.push(`// ${group}`);
-				for (const { color: c } of items) {
-					const rgb = hexToRgb(c.hex);
-					lines.push(`$${slug(c.name)}: ${c.hex};`);
-					lines.push(`$${slug(c.name)}-rgb: ${rgb.r}, ${rgb.g}, ${rgb.b};`);
-				}
-				lines.push('');
-			}
-			return download(lines.join('\n'), 'colors.scss', 'text/x-scss');
-		}
+		case 'scss':
+			return download(scssVariables(tokens()), 'colors.scss', 'text/x-scss');
 
 		case 'json': {
 			// W3C Design Tokens Community Group format
-			const tokens: Record<string, unknown> = {};
-			const groups: Record<string, typeof rows> = {};
-			for (const r of rows) {
-				const group = r.palette?.name ?? 'global';
-				(groups[group] ??= []).push(r);
-			}
-			for (const [group, items] of Object.entries(groups)) {
-				const groupSlug = slug(group);
-				tokens[groupSlug] = {};
-				for (const { color: c } of items) {
-					(tokens[groupSlug] as Record<string, unknown>)[slug(c.name)] = {
-						$value: c.hex,
-						$type: 'color',
-						$description: [c.pantoneRef, c.ralRef].filter(Boolean).join(' / ') || undefined
-					};
-				}
-			}
-			const body = JSON.stringify(tokens, null, 2);
+			const body = JSON.stringify(designTokensJson(tokens()), null, 2);
 			return new Response(body, {
 				headers: {
 					'Content-Type': 'application/json',

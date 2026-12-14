@@ -12,6 +12,7 @@
 		IconPlus,
 		IconTrash
 	} from '$lib/icons';
+	import TypofixCheck from './TypofixCheck.svelte';
 
 	type RichItemType = 'text' | 'attention' | 'alert';
 	type RichItem = { id: string; type: RichItemType; html: string };
@@ -177,6 +178,9 @@
 		<button type="button" title={m.rich_add_text()} onclick={() => insertItem('text')}><IconPlus size={15} /> {m.rich_text()}</button>
 		<button type="button" title={m.rich_add_attention()} onclick={() => insertItem('attention')}><IconExclamationCircle size={15} /> {m.rich_attention()}</button>
 		<button type="button" title={m.rich_add_alert()} onclick={() => insertItem('alert')}><IconCancel size={15} /> {m.rich_alert()}</button>
+		<span class="toolbar-sep"></span>
+		<!-- Typofix: suggestions for the focused part; applied only after confirmation -->
+		<TypofixCheck target={() => { const i = activeIndex; return { html: items[i]?.html ?? '', apply: (html) => updateHtml(i, html) }; }} />
 	</div>
 
 	<div class="rich-items">

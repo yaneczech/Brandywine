@@ -97,8 +97,8 @@
 	/* Height only where there is a picture or a colour field to show; a plain
 	   header is as tall as its words, so the content starts above the fold */
 	.hero.has-bg, .hero.has-img { min-height: 240px; }
-	.hero.landing.has-bg, .hero.landing.has-img { min-height: 360px; }
-	.hero.landing { padding-top: 72px; padding-bottom: 48px; }
+	.hero.landing.has-bg, .hero.landing.has-img { min-height: 320px; }
+	.hero.landing { padding-top: clamp(32px, 4vw, 56px); padding-bottom: clamp(28px, 3vw, 40px); }
 	.hero.has-bg {
 		--hero-muted: color-mix(in srgb, var(--hero-text) 76%, transparent);
 		background: var(--hero-bg);
@@ -167,7 +167,38 @@
 		letter-spacing: 0;
 		font-variant-numeric: tabular-nums;
 	}
-	.hero.landing h1 { font-size: clamp(2.5rem, 4.4vw, 4rem); max-width: 16ch; }
+	/* Landing: a masthead — huge title left, standfirst right on one baseline */
+	.hero.landing { margin-bottom: clamp(32px, 4vw, 56px); }
+	.hero.landing:not(.has-bg):not(.has-img) { border-bottom: 0; padding-bottom: 0; }
+	.hero.landing .hero-copy {
+		display: grid;
+		grid-template-columns: repeat(12, minmax(0, 1fr));
+		align-items: end;
+		gap: 20px;
+		max-width: 1440px;
+	}
+	.hero.landing .hero-copy > * { grid-column: 1 / -1; }
+	.hero.landing .hero-eyebrow { margin-bottom: 0; }
+	.hero.landing h1 {
+		max-width: none;
+		font-size: clamp(2.75rem, 6.6vw, 7rem);
+		line-height: .94;
+		letter-spacing: calc(var(--manual-heading-tracking, 0em) * 1.25);
+		overflow-wrap: anywhere;
+		hyphens: auto;
+	}
+	.hero.landing .hero-desc {
+		margin: 0;
+		padding-top: 12px;
+		border-top: 1px solid color-mix(in srgb, var(--hero-text) 22%, transparent);
+		font-size: clamp(var(--text-lg), 1.4vw, 1.3125rem);
+		max-width: 46ch;
+	}
+	.hero.landing .hero-extra { margin-top: 0; }
+	@media (min-width: 1000px) {
+		.hero.landing h1 { grid-column: 1 / span 7; }
+		.hero.landing .hero-desc { grid-column: 8 / -1; }
+	}
 	.hero-desc {
 		max-width: 62ch;
 		margin: 16px 0 0;
@@ -185,6 +216,8 @@
 			margin: 0 0 32px;
 			padding: 40px 16px 28px;
 		}
-		.hero.landing { padding-top: 48px; }
+		.hero.landing { padding-top: 28px; margin-bottom: 32px; }
+		.hero.landing .hero-copy { row-gap: 16px; }
+		.hero.landing:not(.has-bg):not(.has-img) { padding-bottom: 0; }
 	}
 </style>

@@ -11,9 +11,9 @@ import { extname, join, resolve } from 'node:path';
 import sharp, { type Sharp } from 'sharp';
 import { env } from '$env/dynamic/private';
 import { db } from '$db';
-import { brandSettings, manualBlocks, manualPages } from '$db/schema';
+import { manualBlocks, manualPages } from '$db/schema';
 import { eq } from 'drizzle-orm';
-import { hasManualViewAccess, MANUAL_ACCESS_COOKIE } from '$server/manual-access';
+import { resolveManualAccess } from '$server/manual-access';
 import { createZip, type ZipEntry } from '$server/zip';
 import { padSvg, svgBox } from '$lib/manual/svg-pad';
 
@@ -66,10 +66,8 @@ export const GET: RequestHandler = async ({ params, url, locals, cookies }) => {
 		error(404, 'Logo pack not found');
 	}
 
-	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
-	if (!hasManualViewAccess(settings, locals.user, cookies.get(MANUAL_ACCESS_COOKIE))) {
-		error(403, 'Manual access required');
-	}
+	// An enabled logo block on an enabled page is a published download
+	if (!(await resolveManualAccess({ locals, cookies })).allowed) error(403, 'Manual access required');
 
 	const padX = pct(url.searchParams.get('px'));
 	const padY = pct(url.searchParams.get('py'));
