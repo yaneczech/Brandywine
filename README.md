@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="./docs/assets/logo.svg" alt="Brandywine" width="32" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logo-white.svg" />
+    <img src="./docs/assets/logo.svg" alt="Brandywine" width="36" />
+  </picture>
 </p>
 
 <h1 align="center">Brandywine</h1>
 
 <p align="center">
-  <strong>The open-source brand operating system for design teams.</strong><br />
-  Build living brand manuals, manage approved assets, document design tokens, and keep every designer, marketer, and partner aligned.
+  <strong>The self-hosted brand manual your team will actually open.</strong><br />
+  Logos, colours, type, files and rules in one living manual — for people, exports and AI tools alike.
 </p>
 
 <p align="center">
@@ -22,146 +25,167 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/yaneczech/Brandywine/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/yaneczech/Brandywine?color=92234A" /></a>
   <a href="https://github.com/yaneczech/Brandywine/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yaneczech/Brandywine/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-4A1204" />
+  <img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-92234A" />
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Docker-111111" />
   <img alt="Built with SvelteKit" src="https://img.shields.io/badge/SvelteKit-TypeScript-ff3e00" />
 </p>
 
 <p align="center">
-  <img src="./docs/assets/screenshots/manual-landing.webp" alt="A brand manual built with Brandywine: landing page with chapter cards" width="900" />
+  <img src="./docs/assets/screenshots/manual-landing.webp" alt="The landing page of a brand manual made with Brandywine, with chapter cards for logo, colours and voice and tone" width="900" />
 </p>
 
 ---
 
-## One source of truth for every brand decision
+## Brand guidelines, without the PDF
 
-Brand guidelines should not live in a static PDF, a forgotten Figma page, and a folder called `final-final-v7`.
+Brand rules usually live in a static PDF, a forgotten Figma page and a folder
+called `final-final-v7`. Brandywine replaces all three with one place you host
+yourself:
 
-Brandywine gives teams a self-hosted CMS for modern brand systems: a polished public manual for readers, a focused admin interface for maintainers, and a structured asset library for everything designers actually need to ship consistent work.
-
-It is made for brandguide workflows where details matter: colors, contrast, typography, file formats, logo usage, downloads, permissions, page hierarchy, and multilingual publishing.
+- **A manual readers enjoy** — fast, searchable, readable on a phone, in your
+  brand's colours and fonts.
+- **An editor that respects your time** — pages from ready-made blocks, a check
+  before you publish, and releases you can roll back.
+- **Data, not screenshots** — colour values, tokens, type styles and original
+  files that designers, developers and AI assistants can copy and download.
 
 ## What you get
 
 ### A living brand manual
 
-Create a public-facing manual that feels like a real product, not a document dump.
-
-- Pages in a tree with 35 content block types: rich text, images and galleries,
-  before/after, hotspots, colours, typography, logo specification and downloads,
-  do & don't, grids, charts, tables, embeds and more
-- Your brand's look: accent colour, light/dark/visitor-selectable theme,
-  typography presets, brand fonts for headings and text, corner radius
-- Chapter numbering, table of contents, search, card covers generated from the
-  content, subpages before or after the page content
-- Public, password-protected and e-mail-allowlisted manuals
-- A manual audit that finds empty blocks, missing alt text, broken files and
-  unreadable colour combinations before you share
-- Markdown export, `llms.txt` and a read-only MCP server, so AI tools follow
-  your brand rules
-- Czech and English interface; the manual language is set per brand
-
-### Color governance designers can trust
-
-Treat brand colors as production data, not screenshots.
-
-- Palettes, gradients, shades, contrast checks, and copy-friendly values
-- Exportable color formats for design and engineering workflows
-- Token endpoint for downstream usage
-- Pantone naming preferences and practical UI controls for maintainers
-
 <p align="center">
-  <img src="./docs/assets/screenshots/manual-colors.webp" alt="Colour block with values, print references, shades and WCAG contrast" width="900" />
+  <img src="./docs/assets/screenshots/manual-logo.webp" alt="Logo page with clear space shown on a light and a dark background, minimum size and usage note" width="900" />
 </p>
 
-### Typography that understands brand systems
+- Pages in a tree, built from **36 block types**: rich text, images and
+  galleries, before/after, hotspots, colours, contrast checker, typography,
+  logo specification and downloads, do & don't, grids, charts, tables, embeds
+  and more
+- Your look: accent colour, light or dark theme (or the reader's choice),
+  typography presets, brand fonts for headings and text, corner radius
+- Chapter numbering, table of contents, search (<kbd>⌘</kbd> <kbd>K</kbd>),
+  card covers generated from the content
+- Czech and English interface; the manual language is set per brand
 
-Document type families, files, styles, weights, OpenType features, glyph coverage, and usage constraints.
+<p align="center">
+  <img src="./docs/assets/screenshots/manual-phone.webp" alt="The same manual on a phone" width="260" />
+</p>
 
-- Font upload and managed font files
-- Type styles for light, dark, and universal usage
-- Allowed text colors per style, with contrast checks against white and black
-- Glyph browsing with weight controls
-- OpenType feature previews, including discretionary ligatures
+### Colours designers can trust
 
-### Asset management without the chaos
+<p align="center">
+  <img src="./docs/assets/screenshots/manual-colors.webp" alt="Colour page with palettes, HEX, RGB, HSL and CMYK values and WCAG contrast against white and black" width="900" />
+</p>
 
-Keep files organized in the same structure the manual uses.
+- Palettes with HEX, RGB, HSL and CMYK, Pantone and RAL references, shades
+  and gradients
+- WCAG contrast against white and black on every swatch, plus a contrast
+  checker block for any pair
+- One click copies a value; exports to CSS, SCSS, JSON, GIMP palette (`.gpl`)
+  and Adobe Swatch Exchange (`.ase`), and a `tokens.json` endpoint for code
 
-- Upload, preview, search, tag, download, rename, move, and delete assets
-- Hierarchical folders with breadcrumbs, rename/delete flows, and resizable navigation
-- Image, document, font, SVG, PDF, and video processing pipeline
-- Background worker for thumbnails, conversions, and media optimization
+### Typography with the details
 
-### Admin UX made for repeated work
+- Font families with uploaded files, weights, glyph browser and OpenType
+  feature previews
+- Text styles for light and dark backgrounds, with allowed text colours and
+  their contrast
+- **Typofix**: typographic checks for formatted text — spaces, dashes,
+  quotation marks, units — with language-specific rules and a typesetting
+  block for readers
 
-Brandywine is built as a working tool for designers and brand managers, not a settings graveyard.
+### Edit, check, publish, roll back
 
-- Dense, scannable admin UI
-- Responsive layouts for real-world maintenance
-- Clear destructive actions and inline editing patterns
-- Theme-aware previews for light and dark brand usage
-- Self-hosted data ownership from the first deploy
+<table>
+  <tr>
+    <td width="50%"><img src="./docs/assets/screenshots/admin-editor.webp" alt="Page editor with an open Do and Don't block and its settings panel" /></td>
+    <td width="50%"><img src="./docs/assets/screenshots/admin-releases.webp" alt="Releases screen with draft changes, checks before publishing and the publish button" /></td>
+  </tr>
+</table>
+
+- Edits stay in a **draft** until an administrator publishes a **release**;
+  readers, exports and AI tools all see the same release
+- Preview the draft, review the changes, publish with a note, and roll back
+  to an earlier release
+- A manual check finds empty blocks, missing alt text, broken files and
+  unreadable colour combinations; publishing stops on real errors
+- Two editors in the same block do not overwrite each other: the second save
+  is refused instead
+- Searchable help in Czech and English, linked from the editor
+
+### Assets in order
+
+- Upload, preview, search, tag, rename, move and download files in nested
+  folders
+- A background worker makes previews and conversions for images, SVG, PDF
+  and video; every job is tracked, retried and recovered after a restart
+
+### Sharing and access
+
+- Public manual, a shared password, an allowlist of e-mail addresses or
+  domains, or **share links** with an expiry that you can revoke at any time
+- Roles for administrators, editors and members
+
+### Made for AI tools too
+
+- A read-only **MCP server** (`/api/mcp`) with `list_pages`, `get_page`,
+  `search`, `get_colors`, `get_typography` and `get_full_manual`
+- The whole manual as Markdown, plus `llms.txt`, so ChatGPT, Claude, Cursor
+  and others follow your brand rules
+- AI tools see the same access rules and the same release as readers
 
 ## Built for
 
-Brandywine is designed for teams that care about brand consistency but do not want to buy into a closed, expensive, one-size-fits-all platform.
-
-- Design studios maintaining brand systems for clients
-- In-house brand teams publishing guidelines for the whole company
-- Marketing teams distributing approved logos, images, and templates
-- Product teams aligning designers and engineers on tokens and typography
-- Agencies that need a repeatable brand manual stack they can self-host
+- **Design studios** handing a brand over to a client — one address with the
+  latest approved version
+- **In-house brand teams** publishing guidelines for the whole company
+- **Marketing teams** distributing approved logos, images and templates
+- **Product teams** aligning designers and developers on tokens and type
 
 ## Why Brandywine
 
-| Static brand PDF | Generic DAM | Brandywine |
-| --- | --- | --- |
-| Hard to update | Stores files, not rules | Manual, assets, and rules in one place |
-| Usually outdated | Weak design context | Built around colors, type, logos, and usage |
-| No permissions model | Often closed SaaS | Self-hosted and open-source |
-| No tokens or exports | Not made for designers | Structured brand data for real workflows |
-| Poor mobile/admin UX | Heavy enterprise UI | Focused CMS experience |
-
-## Product shape
-
-```mermaid
-flowchart LR
-  A[Admin CMS] --> B[Brand Manual]
-  A --> C[Asset Library]
-  A --> D[Design Tokens]
-  C --> B
-  D --> E[Design and engineering workflows]
-  F[Worker] --> C
-  A --> G[Plugins and webhooks]
-  G --> H[Your tools and services]
-```
+|                      | Static brand PDF  | Generic DAM             | **Brandywine**                              |
+| -------------------- | ----------------- | ----------------------- | ------------------------------------------- |
+| Keeping it current   | Re-export, resend | Files only              | Edit, check, publish — or roll back         |
+| Brand rules          | Pictures of rules | Little design context   | Colours, type, logos and usage as data      |
+| Files                | Linked elsewhere  | Yes                     | Next to the rule that explains them         |
+| Developers and AI    | Copy from a PDF   | Rarely                  | Tokens, exports, Markdown, MCP              |
+| Ownership            | Yours             | Often closed SaaS       | Self-hosted, Apache 2.0                     |
 
 ## Quick start
 
-On a Linux server or a Mac with Docker:
+On a Linux server, a Mac or a Raspberry Pi with Docker:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yaneczech/Brandywine/main/install.sh | sh
 ```
 
-The installer checks the computer, asks whether Brandywine should run on a
-domain (with automatic HTTPS) or only locally, optionally sets up e-mail, and
-starts everything. Then open the printed address: a short wizard creates your
-account, sets up your brand and can fill the manual with an example in your
-colours.
+The installer checks the computer, asks whether Brandywine runs on a domain
+(with automatic HTTPS) or only locally, optionally sets up e-mail and starts
+the latest release. Open the printed address and a short wizard creates your
+account, sets the brand name, colour, logo and language, and can fill the
+manual with an example in your colours.
 
-Backups, updates, health checks and uninstalling are one command each:
+<p align="center">
+  <img src="./docs/assets/screenshots/setup.webp" alt="Brandywine first-run screen for creating the administrator account" width="720" />
+</p>
+
+Day-to-day operations are one command each:
 
 ```bash
-./brandywine backup
-./brandywine update
-./brandywine doctor
+./brandywine backup     # database, files and plugins, with checksums
+./brandywine restore    # from a backup
+./brandywine update     # to the latest release
+./brandywine doctor     # what is wrong, and where
+./brandywine logs       # what the services say
 ```
 
-The [installation guide](./docs/INSTALL.md) covers the options, non-interactive
-installs, operations and troubleshooting.
+Automatic backups, small servers and the Raspberry Pi, non-interactive
+installs and troubleshooting are in the [installation guide](./docs/INSTALL.md).
+For an installation on an office network, read the
+[security guide](./docs/hardening.md).
 
 ## Development
 
@@ -192,29 +216,42 @@ than edits to existing code:
 - **Languages** — translations for the admin and the public manual.
   [Guide](./docs/extending/languages.md)
 - **Plugins** — blocks, admin sections, API routes and event handlers in the
-  installation's `plugins/` folder, without touching the code; **webhooks**
+  installation's `plugins/` folder; **webhooks** signed with HMAC-SHA256
   notify other services of changes. [Guide](./docs/extending/plugins.md)
 - **Runtime plugins** — a zip uploaded in Admin → Plugins that works at once,
-  without a rebuild: blocks with generated editors, admin pages, API and
-  events. [Guide](./docs/extending/runtime-plugins.md)
+  without a rebuild. [Guide](./docs/extending/runtime-plugins.md)
+
+```mermaid
+flowchart LR
+  A[Admin] --> R[Releases]
+  R --> B[Brand manual]
+  R --> E[Markdown, tokens, MCP]
+  A --> C[Asset library]
+  W[Worker] --> C
+  C --> B
+  A --> G[Plugins and webhooks]
+  G --> H[Your tools and services]
+```
 
 ## Stack
 
 - **Application**: SvelteKit, Svelte 5, TypeScript
 - **Database**: PostgreSQL 16, Drizzle ORM
 - **Queue**: Redis, BullMQ
-- **Media worker**: Sharp, FFmpeg, SVGO, Ghostscript
-- **Internationalization**: Paraglide.js, Czech and English included
-- **Quality**: svelte-check, ESLint, Vitest, Playwright; CI on every pull request
-- **Deployment**: Docker Compose, Caddy, automatic HTTPS-ready reverse proxy
+- **Media worker**: Sharp, FFmpeg, Ghostscript
+- **Internationalisation**: Paraglide.js, Czech and English included
+- **Quality**: svelte-check, ESLint, Vitest, Playwright; CI on every pull
+  request, including a backup and restore check
+- **Deployment**: Docker Compose and Caddy with automatic HTTPS; ready-made
+  images on GitHub Container Registry
 
 ## Project status
 
-Brandywine is in active development and has not reached 1.0 yet. It is usable
-for a single brand today and migrates its database automatically on update,
-but the HTTP API and the plugin contract may still change between releases. See the
-[roadmap](./docs/ROADMAP.md) for what comes next and the
-[changelog](./CHANGELOG.md) for what changed.
+Brandywine is in active development and has not reached 1.0 yet. It runs one
+brand per installation and migrates its database automatically on update; the
+HTTP API and the plugin contract may still change between releases, so back up
+before updating. See the [roadmap](./docs/ROADMAP.md) for what comes next and
+the [changelog](./CHANGELOG.md) for what changed.
 
 ## Contributing
 
