@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
-	import { readerRules, viewLocale, TYPOFIX_PROJECT, type TypofixRulesView, type TypofixViewRule } from '$lib/typofix/view';
+	import { exampleParts } from '$lib/typofix/example-spaces';
+	import { viewLocale, TYPOFIX_PROJECT, type TypofixRulesView, type TypofixViewRule } from '$lib/typofix/view';
 
 	const { block, data }: BlockRenderProps = $props();
 	const views = $derived(data.typofixRules?.[block.id] ?? []);
 
-	type Labels = Pick<(typeof TEXT)['en'] | (typeof TEXT)['cs'], 'before' | 'after' | 'example'>;
+	type Labels = Pick<(typeof TEXT)['en'] | (typeof TEXT)['cs'], 'before' | 'after' | 'example' | 'fixed' | 'narrow'>;
 
 	const TEXT = {
 		en: {
@@ -17,12 +18,12 @@
 			featured: 'Everyday typesetting',
 			exceptions: 'Keep these as written',
 			before: 'Before', after: 'After', example: 'Example',
-			more: (count: number) => `More rules from Typofix (${count})`,
+			fixed: 'Non-breaking space', narrow: 'Narrow non-breaking space',
 			details: 'About these rules',
-			set: 'Rule set', disabled: 'Rules switched off', unavailableRules: 'Rules unavailable here',
-			source: 'Rule source', license: 'Licence', team: 'Typofix team · Project leads',
-			adaptation: 'Rule descriptions and examples come from Typofix and retain their original wording. This guide uses the selected rule set and any exceptions set by the brand.',
-			missing: 'This rule set has no active rules.',
+			set: 'Rule set',
+			source: 'Full rule database', license: 'Licence', team: 'Typofix team · Project leads',
+			adaptation: 'This guide shows a selection of Typofix rules with short excerpts from the original examples. This guide uses the selected rule set and any exceptions set by the brand.',
+			missing: 'There are no everyday rules to show for this selection.',
 		},
 		cs: {
 			off: 'Tento manuál pravidla Typofix nepoužívá.',
@@ -33,12 +34,12 @@
 			featured: 'Sazba běžného textu',
 			exceptions: 'Ponechte v tomto zápisu',
 			before: 'Před úpravou', after: 'Po úpravě', example: 'Příklad',
-			more: (count: number) => `Další pravidla z Typofixu (${count})`,
+			fixed: 'Nedělitelná mezera', narrow: 'Úzká nedělitelná mezera',
 			details: 'O pravidlech',
-			set: 'Sada pravidel', disabled: 'Vypnutá pravidla', unavailableRules: 'Nedostupná pravidla',
-			source: 'Zdroj pravidel', license: 'Licence', team: 'Tým Typofix · Hlavní řešitelé',
-			adaptation: 'Zdrojové soubory přebíráme beze změny. Popisy i příklady zůstávají v původním znění Typofixu. Přehled se řídí vybranou sadou a výjimkami značky.',
-			missing: 'V této sadě nejsou žádná aktivní pravidla.',
+			set: 'Sada pravidel',
+			source: 'Úplná databáze pravidel', license: 'Licence', team: 'Tým Typofix · Hlavní řešitelé',
+			adaptation: 'Zdrojové soubory přebíráme beze změny. České pokyny vycházejí z pravidel Typofixu. Ukázky jsou vybrané z původních příkladů. Přehled se řídí vybranou sadou a výjimkami značky.',
+			missing: 'Pro tento výběr nejsou k zobrazení žádná základní pravidla.'
 		},
 	} as const;
 
@@ -49,19 +50,30 @@
 	const languageName = (language: string) => {
 		try { return new Intl.DisplayNames([language], { type: 'language' }).of(language) ?? language; } catch { return language; }
 	};
-	const aboutViews = $derived(views.filter((view) => view.variant || view.disabled.length || view.unavailable.length));
+	const aboutViews = $derived(views.filter((view) => view.variant));
 </script>
 
+{#snippet exampleLine(value: string, t: Labels)}
+	{#each exampleParts(value) as part, index (index)}{#if part.kind}<span class="space-mark" data-kind={part.kind} role="img" aria-label={t[part.kind]}>{part.value}</span>{:else}{part.value}{/if}{/each}
+{/snippet}
+
 {#snippet example(sample: TypofixViewRule['examples'][number], t: Labels)}
+	{@const examples = sample.before + sample.after}
 	{#if sample.before !== sample.after}
 		<dl class="examples">
-			<div><dt>{t.before}</dt><dd>{sample.before}</dd></div>
-			<div><dt>{t.after}</dt><dd>{sample.after}</dd></div>
+			<div><dt>{t.before}</dt><dd>{@render exampleLine(sample.before, t)}</dd></div>
+			<div><dt>{t.after}</dt><dd>{@render exampleLine(sample.after, t)}</dd></div>
 		</dl>
 	{:else if sample.before}
 		<dl class="examples">
-			<div><dt>{t.example}</dt><dd>{sample.before}</dd></div>
+			<div><dt>{t.example}</dt><dd>{@render exampleLine(sample.before, t)}</dd></div>
 		</dl>
+	{/if}
+	{#if examples.includes('\u00a0') || examples.includes('\u202f')}
+		<p class="space-key">
+			{#if examples.includes('\u00a0')}<span><span class="space-mark key-mark" data-kind="fixed" aria-hidden="true">&nbsp;</span>{t.fixed}</span>{/if}
+			{#if examples.includes('\u202f')}<span><span class="space-mark key-mark" data-kind="narrow" aria-hidden="true">&#8239;</span>{t.narrow}</span>{/if}
+		</p>
 	{/if}
 {/snippet}
 
@@ -74,7 +86,6 @@
 
 {#snippet body(view: TypofixRulesView, index: number)}
 	{@const t = textFor(view)}
-	{@const rules = readerRules(view)}
 	{@const key = `${block.id}-${index}`}
 	{#if view.status === 'active'}
 		{#if view.rules.length}
@@ -88,11 +99,11 @@
 				<ul>{#each view.exceptions as exception (exception)}<li>{exception}</li>{/each}</ul>
 			</div>
 		{/if}
-		{#if rules.featured.length}
+		{#if view.rules.length}
 			<section aria-labelledby="tf-rules-{key}">
 				<h3 id="tf-rules-{key}">{t.featured}</h3>
 				<ul class="rule-list">
-					{#each rules.featured as rule (rule.id)}
+					{#each view.rules as rule (rule.id)}
 						<li>
 							<h4>{rule.name}</h4>
 							{@render ruleText(rule, t)}
@@ -100,19 +111,6 @@
 					{/each}
 				</ul>
 			</section>
-		{/if}
-		{#if rules.remaining.length}
-			<details>
-				<summary>{t.more(rules.remaining.length)}</summary>
-				<ul class="rule-list reference">
-					{#each rules.remaining as rule (rule.id)}
-						<li>
-							<strong>{rule.name}</strong>
-							{@render ruleText(rule, t)}
-						</li>
-					{/each}
-				</ul>
-			</details>
 		{/if}
 	{:else}
 		<p class="intro">{t[view.status]}</p>
@@ -142,8 +140,6 @@
 					{@const vt = textFor(view)}
 					{@const prefix = many ? `${view.language} · ` : ''}
 					{#if view.variant}<p>{prefix}{vt.set} · {view.variant.localName || view.variant.title} ({view.variant.type})</p>{/if}
-					{#if view.disabled.length}<p>{prefix}{vt.disabled} · {view.disabled.map((rule) => rule.name).join(' · ')}</p>{/if}
-					{#if view.unavailable.length}<p>{prefix}{vt.unavailableRules} · {view.unavailable.map((rule) => rule.name).join(' · ')}</p>{/if}
 				{/each}
 			</details>
 		</footer>
@@ -166,9 +162,12 @@
 	.examples div, .exceptions { padding: 10px 14px; background: color-mix(in srgb, var(--manual-ink) 4%, transparent); border-radius: 6px; }
 	.examples dt { color: var(--manual-muted); font-size: var(--text-sm); }
 	.examples dd { margin: 2px 0 0; white-space: pre-wrap; }
+	.space-mark { border-bottom: 2px solid currentColor; background: color-mix(in srgb, currentColor 12%, transparent); }
+	.space-mark[data-kind='narrow'] { border-bottom-style: dotted; }
+	.space-key { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--manual-muted); font-size: var(--text-sm); }
+	.key-mark { display: inline-block; min-width: .8em; margin-inline-end: .4em; }
 	.exceptions ul { margin: 4px 0 0; padding-inline-start: 1.15em; }
 	summary { cursor: pointer; min-height: 44px; align-content: center; }
-	.reference { font-size: var(--text-sm); }
 	footer { padding-top: 12px; border-top: 1px solid var(--manual-border); color: var(--manual-muted); font-size: var(--text-sm); }
 	footer p + p { margin-top: 4px; }
 	footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

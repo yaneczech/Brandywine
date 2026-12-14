@@ -15,11 +15,12 @@
  * Nothing here edits content: suggestions are applied only by the editor after
  * the user confirms them.
  */
+import { typofixRuleCopy } from '$lib/typofix/czech-rule-copy';
 import {
 	describeInvisibles, languageSetting, splitHtml,
 	isLanguageCode, type TypofixLanguageSetting, type TypofixMode, type TypofixSuggestion,
 } from '$lib/typofix/shared';
-import { TYPOFIX_PROJECT, blockLanguages, type TypofixBlockViews, type TypofixRulesView, type TypofixViewVariant } from '$lib/typofix/view';
+import { TYPOFIX_PROJECT, blockLanguages, readerRules, type TypofixBlockViews, type TypofixRulesView, type TypofixViewVariant } from '$lib/typofix/view';
 
 /**
  * Credit for the vendored data. Every value is recorded in ./README.md and
@@ -394,7 +395,7 @@ export function suggestForHtml(html: string, ctx: Pick<TypofixContext, 'status' 
 
 // ── Reader view (typofix_rules block) ────────────────────────────────────────
 const viewVariant = (i: TypofixIdentity): TypofixViewVariant => ({ type: i.type, title: i.title, localName: i.localName });
-const ruleRef = (r: TypofixRule) => ({ id: r.id, name: r.name });
+const ruleRef = (r: TypofixRule, ctx: TypofixContext) => ({ id: r.id, name: typofixRuleCopy(r, ctx.language, ctx.variant?.type).name });
 
 /**
  * What a reader may see of the resolved rules. Plain data only: the compiled
@@ -411,12 +412,12 @@ export function typofixRulesView(ctx: TypofixContext): TypofixRulesView {
 		candidates: ctx.candidates.map(viewVariant),
 		exceptions: ctx.status === 'active' ? [...ctx.setting.exceptions] : [],
 		rules: ctx.rules.map((r) => ({
-			id: r.id, name: r.name, description: r.description, category: [...r.category],
+			id: r.id, ...typofixRuleCopy(r, ctx.language, ctx.variant?.type), category: [...r.category],
 			application: r.alertOnly ? 'warning' : r.automatic ? 'automatic' : 'review',
 			examples: r.examples.map(({ before, after }) => ({ before, after })),
 		})),
-		disabled: ctx.disabled.map(ruleRef),
-		unavailable: ctx.incompatible.map(ruleRef),
+		disabled: ctx.disabled.map((r) => ruleRef(r, ctx)),
+		unavailable: ctx.incompatible.map((r) => ruleRef(r, ctx)),
 		source: {
 			name: TYPOFIX_SOURCE.name, version: TYPOFIX_SOURCE.version, url: TYPOFIX_SOURCE.url,
 			license: TYPOFIX_SOURCE.license, licenseUrl: TYPOFIX_SOURCE.licenseUrl, dataModified: TYPOFIX_SOURCE.dataModified,
@@ -462,7 +463,10 @@ export async function typofixViewForBlocks(
 	const contexts = await resolveLanguages(wanted.flat(), settings);
 	const out: TypofixBlockViews = {};
 	placed.forEach((block, index) => {
-		out[block.id ?? String(index)] = wanted[index].map((language) => typofixRulesView(contexts.get(language)!));
+		out[block.id ?? String(index)] = wanted[index].map((language) => {
+			const view = typofixRulesView(contexts.get(language)!);
+			return { ...view, rules: readerRules(view) };
+		});
 	});
 	return out;
 }
@@ -556,16 +560,17 @@ export function typofixMarkdown(ctx: TypofixContext, headingLevel = 2): string {
 		? `Brand exceptions (keep verbatim):\n${exceptions.map((e) => `- ${inlineCode(e)}`).join('\n')}`
 		: 'Brand exceptions: none.');
 	if (ctx.disabled.length) {
-		lines.push(`Switched off by the brand (not binding):\n${ctx.disabled.map((r) => `- #${r.id} ${r.name}`).join('\n')}`);
+		lines.push(`Switched off by the brand (not binding):\n${ctx.disabled.map((r) => `- #${r.id} ${ruleRef(r, ctx).name}`).join('\n')}`);
 	}
 	if (ctx.incompatible.length) {
-		lines.push(`Not available in this installation (not binding):\n${ctx.incompatible.map((r) => `- #${r.id} ${r.name}`).join('\n')}`);
+		lines.push(`Not available in this installation (not binding):\n${ctx.incompatible.map((r) => `- #${r.id} ${ruleRef(r, ctx).name}`).join('\n')}`);
 	}
 	for (const r of ctx.rules) {
 		const ex = r.examples[0];
+		const copy = typofixRuleCopy(r, ctx.language, ctx.variant?.type);
 		lines.push([
-			`${h}# Rule ${r.id} — ${r.name}`,
-			`- Instruction: ${r.description || r.name}`,
+			`${h}# Rule ${r.id} — ${copy.name}`,
+			`- Instruction: ${copy.description || copy.name}`,
 			r.category.length ? `- Scope: ${r.category.join(', ')}` : '',
 			`- Application: ${r.alertOnly ? 'warning only' : r.automatic ? 'safe to apply' : 'apply after review'}`,
 			`- Exceptions: code, URLs, e-mail addresses${exceptions.length ? ' and the brand exceptions above' : ''}`,

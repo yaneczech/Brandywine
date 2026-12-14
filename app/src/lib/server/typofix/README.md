@@ -29,8 +29,15 @@ that share a language are selected in Typography, where the manual can also set 
 The catalogue controls typesetting coverage. Interface translations are maintained separately.
 
 
-The public typesetting block uses the original rule names, descriptions and
-example pairs supplied by this dataset, including when a description is in
-English for a non-English rule set. It selects a short list of frequently
-useful rules by stable rule ID from the active set and presents the remaining
-rules in a separate expandable list. Both lists respect disabled rules.
+The public block shows up to nine everyday topics with one short, original
+example per topic. It selects from the active set using stable rule IDs.
+The block's compact scope follows the type composition coverage in
+[Czech Language Reference](https://prirucka.ujc.cas.cz/?id=165),
+[Butterick’s Practical Typography](https://practicaltypography.com/type-composition.html) and
+[PeckaDesign’s typography guide](https://www.peckadesign.cz/blog/typograficky-tahak-nejen-pro-grafiky).
+
+For Czech, the two included rule sets use Brandywine's translations in
+`app/src/lib/typofix/reader-cs.json`, keyed by rule ID. They are derived from
+the Typofix rule names and descriptions and do not modify the source data.
+Other languages retain the upstream text. Markdown, MCP and the text checker
+still use the full active rule set. Disabled rules stay out of the public guide.

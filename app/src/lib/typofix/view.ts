@@ -67,26 +67,44 @@ export function viewLocale(language: string): 'en' | 'cs' {
 	return language.toLowerCase().split('-')[0] === 'cs' ? 'cs' : 'en';
 }
 
-/** Preferred Typofix rule IDs by topic, in reading order. IDs alone carry no wording. */
+/** One everyday rule per topic, using the active set's own conventions. */
 const EVERYDAY_TOPICS: readonly (readonly number[])[] = [
 	[6, 17, 32, 33, 34, 35, 80, 435, 77, 87], // Quotation marks and apostrophes
 	[66, 64, 65, 205, 204], // Spacing around punctuation
-	[8, 485, 484, 425], // Keeping words and numbers together
-	[30, 98, 274, 67, 516, 260], // Percentages, degrees and other symbols
-	[282, 296, 251, 286, 21], // Ranges and larger numbers
+	[20, 282, 283, 296, 389], // Dashes in ranges
+	[8, 247, 28], // Keeping short words and initials with the next word
+	[514, 484, 485, 516, 425], // Numbers and units
+	[98, 30, 31, 274, 67], // Percentages and degrees
+	[284, 12, 2, 325, 326, 136], // Dates and decimal notation
+	[153], // Minus sign for negative numbers
+	[21, 363, 159, 370], // Ellipsis
 ];
 
-/** Pick one everyday rule per topic from the active set. Keep the upstream data and order of all other rules. */
-export function readerRules(view: Pick<TypofixRulesView, 'rules'>) {
-	const eligible = new Map(
-		view.rules.filter((rule) =>
-			rule.application !== 'warning' && rule.examples.some(({ before, after }) => before !== after)
-		).map((rule) => [rule.id, rule]),
-	);
-	const featured = EVERYDAY_TOPICS.flatMap((topic) => {
+type Example = TypofixViewRule['examples'][number];
+
+/** Pick one compact, unchanged excerpt from the source examples. */
+function shortExample(examples: Example[]): Example | undefined {
+	const pairs = examples.flatMap((example) => {
+		const before = example.before.split('\n');
+		const after = example.after.split('\n');
+		if (before.length !== after.length) return [example];
+		return before.map((line, index) => ({ before: line, after: after[index] }));
+	});
+	return pairs
+		.filter(({ before, after }) => before.trim() && after.trim() && before !== after)
+		.sort((a, b) => a.before.length + a.after.length - b.before.length - b.after.length)[0];
+}
+
+/** Select the public guide. The checker and exports keep the full active rule set. */
+export function readerRules(view: Pick<TypofixRulesView, 'rules'>): TypofixViewRule[] {
+	const eligible = new Map<number, TypofixViewRule>();
+	for (const rule of view.rules) {
+		if (rule.application === 'warning') continue;
+		const example = shortExample(rule.examples);
+		if (example) eligible.set(rule.id, { ...rule, examples: [example] });
+	}
+	return EVERYDAY_TOPICS.flatMap((topic) => {
 		const rule = topic.map((id) => eligible.get(id)).find((candidate) => candidate !== undefined);
 		return rule ? [rule] : [];
 	});
-	const ids = new Set(featured.map((rule) => rule.id));
-	return { featured, remaining: view.rules.filter((rule) => !ids.has(rule.id)) };
 }
