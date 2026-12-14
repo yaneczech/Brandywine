@@ -6,6 +6,17 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+### Added
+
+- Rate limiting for sign-in, password reset, magic links, the manual password
+  and share links, with counters in Redis and an in-process fallback;
+  `RATE_LIMIT=off` turns it off for local testing
+
+### Fixed
+
+- Behind Caddy the app saw every visitor with the same address;
+  `docker-compose.yml` now reads the client address from `X-Forwarded-For`
+
 ## [0.2.0] - 2026-12-14
 
 Brandywine is pre-1.0. Back up with `./brandywine backup` before updating;

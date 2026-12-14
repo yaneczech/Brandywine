@@ -24,6 +24,7 @@
 	"auth_welcome_back": "Vítejte zpět",
 	"auth_sign_in_sub": "Přihlaste se do administrace {name}.",
 	"auth_invalid_credentials": "Neplatný e-mail nebo heslo",
+	"auth_rate_limited": "Příliš mnoho pokusů. Zkuste to znovu za {minutes} min.",
 	"auth_setup_title": "Vytvoření admin účtu",
 	"auth_setup_sub": "Jste první. Nastavte si účet a začněte pracovat.",
 	"auth_name": "Celé jméno",

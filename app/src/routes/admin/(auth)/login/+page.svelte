@@ -52,6 +52,8 @@
 			});
 			if (r.ok) {
 				forgotSent = true;
+			} else if (r.status === 429) {
+				forgotError = (await r.json().catch(() => null))?.message ?? m.auth_send_failed();
 			} else {
 				forgotError = m.auth_send_failed();
 			}

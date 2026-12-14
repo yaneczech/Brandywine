@@ -5,6 +5,7 @@ import { db } from '$db';
 import { users } from '$db/schema';
 import { eq } from 'drizzle-orm';
 import { hashPassword, createSession } from '$server/auth';
+import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes } from '$server/rate-limit';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
 	if (locals.user) redirect(302, '/admin');
@@ -22,7 +23,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies }) => {
+	default: async (event) => {
+		const { request, cookies } = event;
 		const form = await request.formData();
 		const token    = form.get('token')?.toString() ?? '';
 		const password = form.get('password')?.toString() ?? '';
@@ -31,6 +33,9 @@ export const actions: Actions = {
 		if (!token) return fail(400, { error: m.auth_err_missing_token() });
 		if (password.length < 8) return fail(400, { error: m.auth_err_password_short(), token });
 		if (password !== confirm) return fail(400, { error: m.auth_err_password_mismatch(), token });
+
+		const limit = await checkRateLimits([[RATE_LIMITS.tokenCheckByIp, [clientAddress(event)]]]);
+		if (!limit.ok) return fail(429, { error: m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }), token });
 
 		const [user] = await db.select().from(users).where(eq(users.magicToken, token)).limit(1);
 		if (!user?.magicTokenExpiresAt || user.magicTokenExpiresAt < new Date()) {

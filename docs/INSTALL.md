@@ -340,6 +340,10 @@ internet (firewall, cloud security group). Brandywine retries on its own.
 `sudo systemctl start docker`. On Linux, either use `sudo` or add your user to
 the `docker` group and log in again.
 
+**"Too many attempts. Try again in … min."** — sign-in, password reset,
+magic links, the manual password and share links are rate limited per
+visitor. Wait the time shown; counters live in Redis and reset on their own.
+
 **Something else** — `./brandywine doctor` names the failing part and
 `./brandywine logs` shows why. Open an
 [issue](https://github.com/yaneczech/Brandywine/issues) with the output if you
