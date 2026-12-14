@@ -6,6 +6,11 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-14
+
+Brandywine is pre-1.0. Back up with `./brandywine backup` before updating;
+the update runs migrations 0033 to 0036.
+
 ### Added
 
 - Versioned brand manual releases with draft previews, history and rollback
@@ -23,6 +28,19 @@ releases may include breaking changes, listed under **Changed**.
   verified snapshot in the `./brandywine backup` format with retention,
   a freshness healthcheck and status in `./brandywine doctor`; paused
   during `./brandywine restore`
+- Media processing that survives restarts: every preview and conversion is
+  tracked in the database with its state, retried, and re-queued if Redis
+  loses it; previews missing from earlier versions are generated again
+- Edits to a manual block name the version they started from; a conflicting
+  edit from another tab is refused instead of overwriting it
+
+### Changed
+
+- ioredis 6 and current minor versions of the app and worker dependencies
+
+### Fixed
+
+- Editing blocks on a phone
 
 ## [0.1.0] - 2026-09-27
 
@@ -82,4 +100,5 @@ First public release.
 - The worker's path guard used a different default upload folder than the
   rest of the worker
 
+[0.2.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.1.0
