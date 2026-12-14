@@ -45,7 +45,7 @@ export const brandSettings = pgTable('brand_settings', {
 	logoDarkPath: text('logo_dark_path'),
 	faviconPath: text('favicon_path'),
 	// Brand colors
-	primaryColor: text('primary_color').default('#4A1204'),
+	primaryColor: text('primary_color').default('#92234A'),
 	// Brand manual settings
 	name: text('name').notNull().default('My Brand'),
 	manualThemeMode: text('manual_theme_mode').$type<ManualThemeMode>().notNull().default('light'),
