@@ -50,6 +50,8 @@
 			<p>{lt.missing(data.brand.name)}</p>
 			{#if data.linkState === 'invalid'}
 				<div class="error" role="alert">{lt.invalid}</div>
+			{:else if data.linkState === 'limited'}
+				<div class="error" role="alert">{data.limitMessage}</div>
 			{/if}
 		{:else}
 			<h1 id="access-title">{m.access_title({}, { locale })}</h1>
