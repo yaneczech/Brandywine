@@ -6,38 +6,39 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
-## [0.1.0] - 2026-09-27
-
-First public release.
-
 ### Added
 
-- Versioned brand manual releases with draft previews, history and rollback.
+- Versioned brand manual releases with draft previews, history and rollback
 - Typofix checks for formatted text, a reader-facing typesetting block, and
-  language-specific rules in Markdown and MCP.
-- Searchable Czech and English help with links from the editor and settings.
-- Read-only MCP tools for colors, typography, pages and full-manual export.
-
-
-- One-line installer (`install.sh`) and an interactive `./brandywine install`
-  wizard: checks the machine, asks for a domain or local use, checks DNS and
-  ports, optionally sets up e-mail, generates secrets and starts everything
-- Welcome wizard after the first account: brand name, colour, logo, manual
-  language, access and an optional example manual in the brand's colours
+  language-specific rules in Markdown and MCP
+- Searchable Czech and English help with links from the editor and settings
+- Read-only MCP tools for colors, typography, pages and full-manual export
 - Raspberry Pi guide in `docs/INSTALL.md` and `compose.small.yml`, optional
   settings for small servers with light use (modest PostgreSQL memory, media
   processing yields to page views, capped Docker logs, fewer disk writes)
 - Security guide for public installations in an office network
   (`docs/hardening.md`): network isolation, SSH, firewall, updates, admin
   limited to the office, backups
-- Ready-made app and worker images published to GitHub Container Registry on
-  every release; installs fall back to building from source
-- `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`
-  checks migrations against the installed version
 - Optional automatic backups (`COMPOSE_PROFILES=backup`): a scheduled,
   verified snapshot in the `./brandywine backup` format with retention,
   a freshness healthcheck and status in `./brandywine doctor`; paused
   during `./brandywine restore`
+
+## [0.1.0] - 2026-09-27
+
+First public release.
+
+### Added
+
+- One-line installer (`install.sh`) and an interactive `./brandywine install`
+  wizard: checks the machine, asks for a domain or local use, checks DNS and
+  ports, optionally sets up e-mail, generates secrets and starts everything
+- Welcome wizard after the first account: brand name, colour, logo, manual
+  language, access and an optional example manual in the brand's colours
+- Ready-made app and worker images published to GitHub Container Registry on
+  every release; installs fall back to building from source
+- `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`
+  checks migrations against the installed version
 - Plugins: compiled plugins in the installation's `plugins/` folder, and
   runtime plugins uploaded as a zip in Admin → Plugins that work without a
   rebuild (blocks with generated editors, admin pages, API routes, event
