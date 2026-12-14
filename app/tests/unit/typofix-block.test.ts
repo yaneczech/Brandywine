@@ -128,8 +128,8 @@ describe('source credit and licence', () => {
 
 	it('shows the block Render markup with credit, linked licence and the local modifications', () => {
 		const render = read('../../src/lib/blocks/typofix_rules/Render.svelte');
-		expect(render).toContain('href={view.source.licenseUrl}');
-		expect(render).toContain('href={view.source.url}');
+		expect(render).toContain('href={views[0].source.licenseUrl}');
+		expect(render).toContain('href={views[0].source.url}');
 		expect(render).toContain('t.adaptation');
 		expect(render).toMatch(/cs: \{[^]*Zdrojové soubory přebíráme beze změny/); // Czech wording present inline
 	});
@@ -300,7 +300,7 @@ describe('block and Typography strings', () => {
 	const keys = (source: string, locale: 'en' | 'cs', next: 'cs' | 'as const') => {
 		const start = source.indexOf(`${locale}: {`);
 		const end = source.indexOf(next === 'cs' ? 'cs: {' : '} as const', start + 1);
-		return [...source.slice(start, end).matchAll(/^\s*([a-zA-Z]+):/gm)].map((m) => m[1]).sort();
+		return [...source.slice(source.indexOf('\n', start), end).matchAll(/^\s*([a-zA-Z]+):/gm)].map((m) => m[1]).sort();
 	};
 
 	it('editor has the same keys in English and Czech', () => {
