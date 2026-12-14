@@ -6,6 +6,12 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+### Changed
+
+- New installations start with the raspberry wine brand colour (`#92234A`)
+  instead of the earlier brown; existing brands keep their colour
+  (migration 0037)
+
 ## [0.2.1] - 2026-12-14
 
 Update with `./brandywine update`, which also brings the new
