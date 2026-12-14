@@ -4,6 +4,7 @@
  */
 import type { Component } from 'svelte';
 import type { IconComponent } from '$lib/icons';
+import type { TypofixBlockViews } from '$lib/typofix/view';
 
 /** A block as stored in `manual_blocks`. `config` is free-form per block type. */
 export type Block = {
@@ -49,6 +50,8 @@ export type BlockData = {
 	styleRows: StyleRow[];
 	fontFileRows: FontFileRow[];
 	assetRows: AssetRow[];
+	/** Resolved Typofix views per `typofix_rules` block id; only loaded for pages with such a block */
+	typofixRules?: TypofixBlockViews | null;
 };
 
 /** Props of a block's `Render.svelte`. */
@@ -120,6 +123,8 @@ export type BlockMarkdownContext = {
 	colorsMarkdown: (source: string) => string;
 	/** Typeface descriptions, optionally limited to some fonts */
 	typographyMarkdown: (fontIds?: string[]) => string;
+	/** Short Typofix summary with source and licence; the full rules stay in the single "Typography rules" section */
+	typofixSummary: (languages?: string[]) => string;
 	colors: { id: string; name: string; hex: string }[];
 	fonts: { id: string; name: string }[];
 	/** Markdown list of assets selected by the block's folder and tags */

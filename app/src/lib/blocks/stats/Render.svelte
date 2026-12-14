@@ -33,7 +33,7 @@
 	.stat-value {
 		color: var(--manual-ink);
 		font-size: clamp(2.25rem, 4.2vw, 3.25rem); font-weight: 300; line-height: 1;
-		letter-spacing: -.04em; font-variant-numeric: tabular-nums;
+		letter-spacing: 0em; font-variant-numeric: tabular-nums;
 	}
 	.stat-label { margin-top: 8px; color: var(--manual-ink); font-size: var(--text-sm); font-weight: 500; }
 	.stat-desc { color: var(--manual-muted); font-size: var(--text-sm); line-height: 1.5; }

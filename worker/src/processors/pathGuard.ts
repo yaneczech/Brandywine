@@ -11,3 +11,16 @@ export function safeJoin(relativePath: string): string {
 	}
 	return full;
 }
+
+/**
+ * Path of a derived output next to `source`: the extension (if any) is
+ * replaced by `suffix`. Never returns the source itself, so a processor
+ * cannot overwrite or later delete the original upload.
+ */
+export function derivedPath(source: string, suffix: string): string {
+	if (!suffix) throw new Error('Derived output needs a suffix');
+	const stem = source.replace(/(\.[^./\\]+)$/, '');
+	const out = `${stem}${suffix}`;
+	if (out === source) throw new Error(`Refusing to write over the original: ${source}`);
+	return out;
+}

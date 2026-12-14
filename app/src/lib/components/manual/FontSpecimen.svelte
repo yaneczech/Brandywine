@@ -208,7 +208,7 @@
 		text-align: center;
 	}
 	.fs-aa { font-size: clamp(5rem, 14vw, 9rem); font-weight: 500; line-height: .95; letter-spacing: var(--tracking-display); }
-	.fs-name { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 500; letter-spacing: -.02em; }
+	.fs-name { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 500; letter-spacing: 0em; }
 	.fs-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin-top: 4px; font-family: var(--manual-font); color: var(--manual-muted); font-size: var(--text-sm); }
 	.fs-role { color: var(--manual-muted); font-size: var(--manual-label-size); font-weight: 500; text-transform: uppercase; letter-spacing: var(--manual-label-tracking); }
 	.fs-desc { max-width: 60ch; margin: 0; padding: 16px 0 0; color: var(--manual-muted); font-size: var(--text-md); line-height: 1.6; }

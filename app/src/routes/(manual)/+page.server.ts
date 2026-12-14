@@ -1,12 +1,14 @@
 import type { PageServerLoad } from './$types';
 import { db } from '$lib/db';
-import { manualPages, manualBlocks, colors, colorPalettes, typographyFonts, typographyStyles, typographyFontFiles, assets } from '$lib/db/schema';
+import { manualPages, manualBlocks, colors, colorPalettes, typographyFonts, typographyStyles, typographyFontFiles } from '$lib/db/schema';
 import { eq, asc, and } from 'drizzle-orm';
 import { isLandingBlockVisible } from '$lib/blocks';
 import { pagePreviews } from '$server/page-previews';
+import { loadBlockAssets } from '$server/manual-assets';
 import { renderRuntimeBlocks } from '$server/runtime-plugins';
+import { TYPOFIX_BLOCK_TYPE, typofixViewForBlocks } from '$server/typofix';
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ parent }) => {
 	// Landing page lookup and the page tree are independent — run in parallel
 	const [[landing], pages] = await Promise.all([
 		db
@@ -43,7 +45,6 @@ export const load: PageServerLoad = async () => {
 
 	const needsColors = blocks.some(b => b.type === 'colors' || b.type === 'color_ratio' || b.type === 'contrast_checker');
 	const needsTypo   = blocks.some(b => b.type === 'typography' || b.type === 'text_styles' || b.type === 'font_usage');
-	const needsAssets = blocks.some(b => ['image_gallery', 'carousel', 'icons', 'asset_gallery', 'download'].includes(b.type));
 
 	const [colorRows, paletteRows, fontRows, styleRows, fontFileRows, assetRows] = await Promise.all([
 		needsColors ? db.select().from(colors).orderBy(asc(colors.order), asc(colors.name)) : Promise.resolve([]),
@@ -51,11 +52,8 @@ export const load: PageServerLoad = async () => {
 		needsTypo   ? db.select().from(typographyFonts).orderBy(asc(typographyFonts.order)) : Promise.resolve([]),
 		needsTypo   ? db.select().from(typographyStyles).orderBy(asc(typographyStyles.order)) : Promise.resolve([]),
 		needsTypo   ? db.select().from(typographyFontFiles) : Promise.resolve([]),
-		needsAssets ? db.select({
-			id: assets.id, filename: assets.filename, mime: assets.mime, size: assets.size,
-			storagePath: assets.storagePath, thumbnailPath: assets.thumbnailPath,
-			folderId: assets.folderId, tags: assets.tags
-		}).from(assets).orderBy(asc(assets.filename)) : Promise.resolve([]),
+		// Only files some visible block selects (folder, tags, images) — never the whole library by default
+		loadBlockAssets(blocks),
 	]);
 
 	const topLevelIds = pages.filter(p => !p.isLanding && !p.parentId).map(p => p.id);
@@ -63,5 +61,8 @@ export const load: PageServerLoad = async () => {
 
 	// HTML of blocks from runtime plugins, rendered by the plugins on the server
 	const runtimeHtml = await renderRuntimeBlocks(blocks);
-	return { landing: landing ?? null, blocks, pages, previews, colorRows, paletteRows, fontRows, styleRows, fontFileRows, assetRows, runtimeHtml };
+	const typofixRules = blocks.some((b) => b.type === TYPOFIX_BLOCK_TYPE)
+		? await typofixViewForBlocks(blocks, (await parent()).settings)
+		: null;
+	return { landing: landing ?? null, blocks, pages, previews, colorRows, paletteRows, fontRows, styleRows, fontFileRows, assetRows, runtimeHtml, typofixRules };
 };

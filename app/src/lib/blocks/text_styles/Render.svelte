@@ -6,6 +6,8 @@
 	const { data }: BlockRenderProps = $props();
 	const strings = useManualStrings();
 	const t = $derived(strings());
+	// Never render negative tracking: <=0 or unset → normal, positive preserved.
+	const ls = (v: number | null | undefined) => (typeof v === 'number' && v > 0 ? `${v}em` : 'normal');
 </script>
 
 <BrandFontFaces fontRows={data.fontRows} fontFileRows={data.fontFileRows} />
@@ -20,7 +22,7 @@
 					font-size:{Math.min(style.size ?? 16, 56)}px;
 					font-weight:{style.weight ?? 400};
 					line-height:{style.lineHeight ?? 1.5};
-					letter-spacing:{style.tracking ?? 0}em;
+					letter-spacing:{ls(style.tracking)};
 				">{style.name}</div>
 				<div class="ts-meta">
 					<span>{style.size ?? '—'}px</span>

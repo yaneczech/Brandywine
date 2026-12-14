@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { toast } from '$lib/ui/toast.svelte';
 	import Modal from '$lib/components/ui/Modal.svelte';
+	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import type { PageData } from './$types';
 	import type { FolderWithCount } from './+page.server';
 	import { invalidateAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import Breadcrumbs, { type BreadcrumbItem } from '$lib/components/admin/Breadcrumbs.svelte';
 	import FolderPicker from '$lib/components/admin/FolderPicker.svelte';
 	import AssetThumb from '$lib/components/admin/AssetThumb.svelte';
@@ -16,7 +18,7 @@
 		IconAlertTriangle, IconChevronRight, IconTag, IconDotsVertical, IconEdit,
 		IconArrowRight, IconLayoutGrid, IconLayoutList,
 		IconPhoto, IconFileTypePdf, IconBrandAdobe, IconFileZip,
-		IconTypography, IconEye, IconArrowsDiff, IconGripVertical
+		IconTypography, IconEye, IconArrowsDiff, IconGripVertical, IconRefresh
 	} from '$lib/icons';
 
 	const { data }: { data: PageData } = $props();
@@ -516,6 +518,84 @@
 		convertStatus = { ...convertStatus, [`${a.id}-${format}`]: data2.status ?? 'error' };
 	}
 
+	// ── Media processing status ─────────────────────────────────────────────────
+	// Inline locale (en/cs) for the K3 processing UI
+	const MEDIA_TEXT = {
+		en: {
+			title: 'Processing',
+			kinds: { thumbnail: 'Preview', 'svg-process': 'SVG check', video: 'Video frame', 'convert-webp': 'WebP copy', 'convert-avif': 'AVIF copy' } as Record<string, string>,
+			status: { pending: 'Waiting', processing: 'Processing', ready: 'Ready', failed: 'Failed' } as Record<string, string>,
+			attempt: (n: number) => `attempt ${n}`,
+			retryingAfter: 'Last attempt failed, retrying automatically:',
+			originalSafe: 'The original is unaffected and can still be downloaded.',
+			retry: 'Retry',
+			retryAll: 'Retry failed',
+			retryQueued: 'Queued again',
+			retryError: 'Retry could not be queued',
+			cardFailed: 'Processing failed',
+			bannerFailed: (n: number) => `Failed outputs: ${n}. Open a file to see the reason and retry.`,
+			bannerStalled: (n: number, min: number) => `Waiting outputs: ${n}, the oldest for ${min} min. The media worker may be stopped; originals stay available.`,
+		},
+		cs: {
+			title: 'Zpracování',
+			kinds: { thumbnail: 'Náhled', 'svg-process': 'Kontrola SVG', video: 'Snímek videa', 'convert-webp': 'Kopie WebP', 'convert-avif': 'Kopie AVIF' } as Record<string, string>,
+			status: { pending: 'Čeká', processing: 'Zpracovává se', ready: 'Připraveno', failed: 'Chyba' } as Record<string, string>,
+			attempt: (n: number) => `pokus ${n}`,
+			retryingAfter: 'Poslední pokus selhal, opakuje se automaticky:',
+			originalSafe: 'Originál zůstává beze změny a lze ho stáhnout.',
+			retry: 'Zopakovat',
+			retryAll: 'Zopakovat chybné',
+			retryQueued: 'Znovu zařazeno ke zpracování',
+			retryError: 'Opakování se nepodařilo zařadit',
+			cardFailed: 'Zpracování selhalo',
+			bannerFailed: (n: number) => `Výstupy s chybou: ${n}. Otevřete soubor, uvidíte důvod a krok zopakujete.`,
+			bannerStalled: (n: number, min: number) => `Čekající výstupy: ${n}, nejstarší ${min} min. Zpracování médií se možná zastavilo; originály zůstávají dostupné.`,
+		},
+	};
+	const mt = getLocale() === 'cs' ? MEDIA_TEXT.cs : MEDIA_TEXT.en;
+	/** Waiting longer than this is reported as a possibly stopped worker */
+	const STALLED_AFTER_MS = 10 * 60_000;
+
+	let retrying = $state<Record<string, boolean>>({});
+
+	function hasFailedJob(a: Asset) {
+		return a.jobs.some((j) => j.status === 'failed');
+	}
+
+	function stalledMinutes(): number | null {
+		const at = data.mediaQueue.oldestOpenAt;
+		if (!at) return null;
+		const age = Date.now() - new Date(at).getTime();
+		return age > STALLED_AFTER_MS ? Math.floor(age / 60_000) : null;
+	}
+
+	async function retryProcessing(a: Asset, kind?: string) {
+		const key = `${a.id}:${kind ?? '*'}`;
+		if (retrying[key]) return;
+		retrying = { ...retrying, [key]: true };
+		try {
+			const res = await fetch(`/api/assets/${a.id}/retry`, {
+				method: 'POST', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(kind ? { kind } : {}),
+			});
+			if (!res.ok) throw new Error(String(res.status));
+			toast.success(mt.retryQueued);
+			await invalidateAll();
+		} catch {
+			toast.error(mt.retryError);
+		} finally {
+			retrying = { ...retrying, [key]: false };
+		}
+	}
+
+	// While the open file still has waiting or running outputs, refresh its status
+	$effect(() => {
+		const open = detailAsset;
+		if (!open || !open.jobs.some((j) => j.status === 'pending' || j.status === 'processing')) return;
+		const timer = setTimeout(() => { void invalidateAll(); }, 5000);
+		return () => clearTimeout(timer);
+	});
+
 	// ── Download ──────────────────────────────────────────────────────────────
 	function download(a: Asset) {
 		Object.assign(document.createElement('a'), {
@@ -572,7 +652,10 @@
 </script>
 
 <svelte:head><title>Assets · Brandywine</title></svelte:head>
-<svelte:window onpointermove={resizeSidebar} onpointerup={stopSidebarResize} onkeydown={(e) => {
+<svelte:window onpointermove={resizeSidebar} onpointerup={stopSidebarResize} onclick={(e) => {
+	// Close the folder menu on any click outside it
+	if (activeFolderMenu && !(e.target as Element | null)?.closest?.('.folder-actions')) activeFolderMenu = null;
+}} onkeydown={(e) => {
 	if (e.key === 'Escape') {
 		if (showMobileSidebar) { showMobileSidebar = false; return; }
 		if (activeFolderMenu) { activeFolderMenu = null; return; }
@@ -606,7 +689,7 @@
 	<aside bind:this={sidebarEl} class="asset-sidebar" style="--assets-sidebar-width:{sidebarWidth}px">
 		<div class="sidebar-head">
 			<span class="sidebar-title">{m.assets_folders()}</span>
-			<button class="icon-btn" title={m.assets_new_folder_title()} onclick={() => { newFolderParent = null; showNewFolder = true; }}>
+			<button class="icon-btn" title={m.assets_new_folder_title()} aria-label={m.assets_new_folder_title()} onclick={() => { newFolderParent = null; showNewFolder = true; }}>
 				<IconFolderPlus size={16} stroke={1.75} />
 			</button>
 		</div>
@@ -639,16 +722,16 @@
 							<span class="chevron-spacer"></span>
 							<span class="folder-dot" style="background:{f.color ?? '#a9a8a3'}"></span>
 							<!-- svelte-ignore a11y_autofocus -->
-							<input class="rename-input" autofocus bind:value={renamingFolderValue}
+							<input class="rename-input" autofocus bind:value={renamingFolderValue} aria-label={m.assets_rename()}
 								onkeydown={(e) => {
 									if (e.key === 'Enter') renameFolder(f.id, renamingFolderValue);
 									if (e.key === 'Escape') renamingFolderId = null;
 								}} />
-							<button class="icon-btn xs" title="Save" onclick={() => renameFolder(f.id, renamingFolderValue)}>
-								<IconCheck size={12} stroke={2.5} />
+							<button class="icon-btn xs" title={m.common_save()} aria-label={m.common_save()} onclick={() => renameFolder(f.id, renamingFolderValue)}>
+								<IconCheck size={13} stroke={2.25} />
 							</button>
-							<button class="icon-btn xs" title="Cancel" onclick={() => (renamingFolderId = null)}>
-								<IconX size={12} stroke={2.5} />
+							<button class="icon-btn xs" title={m.common_cancel()} aria-label={m.common_cancel()} onclick={() => (renamingFolderId = null)}>
+								<IconX size={13} stroke={2.25} />
 							</button>
 						</div>
 					{:else}
@@ -670,25 +753,28 @@
 								<span class="chevron-spacer"></span>
 							{/if}
 							<button type="button" class="folder-main"
+								aria-current={activeFolderId === f.id ? 'true' : undefined}
 								onclick={() => { activeFolderId = f.id; activeTag = null; }}>
 								<span class="folder-dot" style="background:{f.color ?? '#a9a8a3'}"></span>
 								<span class="folder-name">{f.name}</span>
 								<span class="folder-count">{f.assetCount}</span>
 							</button>
-							<div class="folder-actions" role="group" aria-label="Folder actions">
+							<div class="folder-actions">
 								<button type="button" class="icon-btn xs folder-menu-trigger"
-									title="Folder actions" aria-label="Actions for {f.name}"
+									title="{m.assets_rename()} · {m.assets_detail_delete()}"
+									aria-label="{m.assets_rename()} · {m.assets_detail_delete()}: {f.name}"
+									aria-haspopup="menu"
 									aria-expanded={activeFolderMenu === f.id}
 									onclick={(e) => { e.stopPropagation(); activeFolderMenu = activeFolderMenu === f.id ? null : f.id; }}>
-									<IconDotsVertical size={12} stroke={2} />
+									<IconDotsVertical size={14} stroke={1.75} />
 								</button>
 								{#if activeFolderMenu === f.id}
-									<div class="folder-menu" role="menu">
+									<div class="folder-menu" role="menu" aria-label={f.name}>
 										<button type="button" role="menuitem" onclick={(e) => { e.stopPropagation(); beginRenameFolder(f); }}>
-											<IconEdit size={12} stroke={2} /> {m.assets_rename()}
+											<IconEdit size={14} stroke={1.75} /> {m.assets_rename()}
 										</button>
 										<button type="button" role="menuitem" class="danger" onclick={(e) => { e.stopPropagation(); beginDeleteFolder(f); }}>
-											<IconTrash size={12} stroke={2} /> {m.assets_detail_delete()}
+											<IconTrash size={14} stroke={1.75} /> {m.assets_detail_delete()}
 										</button>
 									</div>
 								{/if}
@@ -736,7 +822,8 @@
 		<!-- Topbar -->
 		<div class="topbar">
 			<div class="topbar-left">
-				<button class="icon-btn mobile-nav-btn" title={m.assets_browse()}
+				<button class="icon-btn mobile-nav-btn" title={m.assets_browse()} aria-label={m.assets_browse()}
+					aria-expanded={showMobileSidebar}
 					onclick={() => (showMobileSidebar = true)}>
 					<IconFolder size={16} stroke={1.75} />
 				</button>
@@ -757,6 +844,7 @@
 						<span class="context-meta"><IconTag size={13} stroke={1.75} /> {m.assets_filter_tag()}</span>
 					{/if}
 				</div>
+			<a class="admin-help-link" href="/admin/help/assets" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k souborům (nová záložka)' : 'Asset guide (new tab)'}</a>
 				<span class="page-count">
 					{visibleAssets().length} {visibleAssets().length === 1 ? m.assets_stat_one() : m.assets_stat_many()}
 					{#if data.total > assets.length}
@@ -765,38 +853,63 @@
 				</span>
 			</div>
 			<div class="topbar-right">
-				{#if selected.size > 0}
-					<button class="btn-sm ghost" onclick={() => { moveFolderAsset = 'bulk'; }}>
-						<IconArrowRight size={13} stroke={2} /> {m.assets_move_selected()}
+				<div class="view-toggle" role="group" aria-label="{m.assets_grid_view()} / {m.assets_list_view()}">
+					<button class="seg-btn" class:active={viewMode === 'grid'} aria-pressed={viewMode === 'grid'}
+						title={m.assets_grid_view()} aria-label={m.assets_grid_view()} onclick={() => (viewMode = 'grid')}>
+						<IconLayoutGrid size={16} stroke={1.75} />
 					</button>
-					<button class="btn-sm danger" onclick={() => (confirmDel = 'bulk')}>
-						<IconTrash size={13} stroke={2} /> {m.assets_detail_delete()} {selected.size}
+					<button class="seg-btn" class:active={viewMode === 'list'} aria-pressed={viewMode === 'list'}
+						title={m.assets_list_view()} aria-label={m.assets_list_view()} onclick={() => (viewMode = 'list')}>
+						<IconLayoutList size={16} stroke={1.75} />
 					</button>
-					<button class="btn-sm ghost" onclick={() => selected.clear()}>
-						<IconX size={13} stroke={2} /> {m.assets_clear_selection()}
-					</button>
-				{/if}
-				<button class="icon-btn" class:active={viewMode === 'grid'} title={m.assets_grid_view()} onclick={() => (viewMode = 'grid')}>
-					<IconLayoutGrid size={16} stroke={1.75} />
-				</button>
-				<button class="icon-btn" class:active={viewMode === 'list'} title={m.assets_list_view()} onclick={() => (viewMode = 'list')}>
-					<IconLayoutList size={16} stroke={1.75} />
-				</button>
-				<label class="btn btn-primary">
+				</div>
+				<label class="btn btn-primary upload-btn">
 					<IconUpload size={14} stroke={2} /> {m.assets_upload()}
-					<input type="file" multiple
-						onchange={(e) => { const t = e.target as HTMLInputElement; if (t.files) { openUploadModal(t.files); t.value = ''; } }}
-						style="display:none" />
+					<input type="file" multiple class="file-input"
+						onchange={(e) => { const t = e.target as HTMLInputElement; if (t.files) { openUploadModal(t.files); t.value = ''; } }} />
 				</label>
 			</div>
 		</div>
 
+		<!-- Media processing health -->
+		{#if data.mediaQueue.failed > 0 || stalledMinutes() !== null}
+			{@const stalledMin = stalledMinutes()}
+			<div class="media-banner" role="status">
+				<IconAlertTriangle size={14} stroke={1.75} />
+				<div>
+					{#if data.mediaQueue.failed > 0}<p>{mt.bannerFailed(data.mediaQueue.failed)}</p>{/if}
+					{#if stalledMin !== null}<p>{mt.bannerStalled(data.mediaQueue.pending + data.mediaQueue.processing, stalledMin)}</p>{/if}
+				</div>
+			</div>
+		{/if}
+
+		<!-- Bulk selection toolbar -->
+		{#if selected.size > 0}
+			<div class="bulk-bar" role="toolbar" aria-label={m.assets_move_selected()}>
+				<span class="bulk-count" aria-live="polite">
+					<span class="bulk-num">{selected.size}</span>
+					{selected.size === 1 ? m.assets_stat_one() : m.assets_stat_many()}
+				</span>
+				<div class="bulk-actions">
+					<button class="btn-sm ghost" onclick={() => { moveFolderAsset = 'bulk'; }}>
+						<IconArrowRight size={14} stroke={1.75} /> <span>{m.assets_move_selected()}</span>
+					</button>
+					<button class="btn-sm danger" onclick={() => (confirmDel = 'bulk')}>
+						<IconTrash size={14} stroke={1.75} /> <span>{m.assets_detail_delete()}</span>
+					</button>
+					<button class="btn-sm quiet" onclick={() => selected.clear()}>
+						<IconX size={14} stroke={1.75} /> <span>{m.assets_clear_selection()}</span>
+					</button>
+				</div>
+			</div>
+		{/if}
+
 		<!-- Filter bar -->
 		<div class="filter-bar">
-			<div class="type-tabs">
+			<div class="type-tabs" role="group" aria-label={m.assets_detail_type()}>
 				{#each TYPE_TABS as tab (tab.key)}
 					{@const c = typeCounts()}
-					<button class="type-tab" class:active={typeFilter === tab.key}
+					<button class="type-tab" class:active={typeFilter === tab.key} aria-pressed={typeFilter === tab.key}
 						onclick={() => (typeFilter = tab.key)}>
 						{tab.label}
 						{#if c[tab.key]}<span class="tab-count">{c[tab.key]}</span>{/if}
@@ -804,15 +917,15 @@
 				{/each}
 			</div>
 			<div class="filter-right">
-				<select class="sort-select" bind:value={sortKey}>
+				<select class="sort-select" bind:value={sortKey} aria-label="{m.assets_sort_newest()} / {m.assets_sort_name()} / {m.assets_sort_largest()}">
 					<option value="date">{m.assets_sort_newest()}</option>
 					<option value="name">{m.assets_sort_name()}</option>
 					<option value="size">{m.assets_sort_largest()}</option>
 				</select>
 				<div class="search-wrap">
-					<IconSearch size={13} stroke={2} />
-					<input class="search-input" placeholder={m.assets_search()} bind:value={search} />
-					{#if search}<button class="search-clear" onclick={() => (search = '')}><IconX size={11} stroke={2} /></button>{/if}
+					<IconSearch size={14} stroke={1.75} />
+					<input class="search-input" type="search" placeholder={m.assets_search()} aria-label={m.assets_search()} bind:value={search} />
+					{#if search}<button class="search-clear" aria-label={m.assets_clear_selection()} title={m.assets_clear_selection()} onclick={() => (search = '')}><IconX size={12} stroke={2} /></button>{/if}
 				</div>
 			</div>
 		</div>
@@ -820,15 +933,15 @@
 		<!-- Active tag indicator -->
 		{#if activeTag}
 			<div class="active-filter-bar">
-				<span>{m.assets_filter_tag()} <strong>#{activeTag}</strong></span>
-				<button onclick={() => (activeTag = null)}><IconX size={12} stroke={2} /></button>
+				<span><IconTag size={13} stroke={1.75} /> {m.assets_filter_tag()} <strong>#{activeTag}</strong></span>
+				<button aria-label="{m.assets_clear_selection()}: #{activeTag}" title={m.assets_clear_selection()} onclick={() => (activeTag = null)}><IconX size={14} stroke={1.75} /></button>
 			</div>
 		{/if}
 
 		<!-- Upload toasts -->
 
 		{#if uploadProgress.length}
-			<div class="upload-toasts">
+			<div class="upload-toasts" role="status" aria-live="polite">
 				{#each uploadProgress as p, i (`${p.name}-${i}`)}
 					<div class="upload-toast" class:ok={p.done && !p.err} class:err={!!p.err}>
 						{#if p.err}<IconAlertTriangle size={13} stroke={2} />
@@ -844,23 +957,26 @@
 		<!-- Grid / List -->
 		<div class="content-area">
 			{#if visibleAssets().length === 0}
-				<div class="empty-state">
-					<div class="empty-icon"><IconFolder size={48} stroke={1.1} /></div>
-					<p class="empty-title">{search || typeFilter !== 'all' || activeTag ? m.assets_no_match_title() : m.assets_no_assets_title()}</p>
-					<p class="empty-sub">
-						{search || typeFilter !== 'all' || activeTag
-							? m.assets_no_match_sub()
-							: m.assets_no_assets_sub()}
-					</p>
-					{#if !search && typeFilter === 'all' && !activeTag}
-						<label class="btn btn-primary mt">
-							<IconPlus size={14} stroke={2} /> {m.assets_add_first()}
-							<input type="file" multiple
-								onchange={(e) => { const t = e.target as HTMLInputElement; if (t.files) { openUploadModal(t.files); t.value = ''; } }}
-								style="display:none" />
-						</label>
-					{/if}
-				</div>
+				{@const filtered = !!(search || typeFilter !== 'all' || activeTag)}
+				<EmptyState
+					icon={filtered ? IconSearch : IconUpload}
+					title={filtered ? m.assets_no_match_title() : m.assets_no_assets_title()}
+					description={filtered ? m.assets_no_match_sub() : m.assets_no_assets_sub()}
+				>
+					{#snippet action()}
+						{#if filtered}
+							<button class="btn btn-secondary" onclick={() => { search = ''; typeFilter = 'all'; activeTag = null; }}>
+								<IconX size={14} stroke={2} /> {m.assets_clear_selection()}
+							</button>
+						{:else}
+							<label class="btn btn-primary upload-btn">
+								<IconPlus size={14} stroke={2} /> {m.assets_add_first()}
+								<input type="file" multiple class="file-input"
+									onchange={(e) => { const t = e.target as HTMLInputElement; if (t.files) { openUploadModal(t.files); t.value = ''; } }} />
+							</label>
+						{/if}
+					{/snippet}
+				</EmptyState>
 
 				{:else if viewMode === 'grid'}
 					<!-- Inject @font-face for all visible font assets so card previews render the actual typeface -->
@@ -874,9 +990,9 @@
 							onclick={() => { if (selected.size > 0) { toggleSelect(a.id); } else { detailAsset = a; } }}>
 
 							<!-- Checkbox -->
-							<button class="card-check" class:visible={selected.has(a.id)} aria-label={m.assets_select_item()} aria-pressed={selected.has(a.id)}
+							<button class="card-check" class:visible={selected.has(a.id) || selected.size > 0} aria-label="{m.assets_select_item()}: {a.filename}" aria-pressed={selected.has(a.id)}
 								onclick={(e) => { e.stopPropagation(); toggleSelect(a.id); }}>
-								{#if selected.has(a.id)}<IconCheck size={10} stroke={3} />{/if}
+								{#if selected.has(a.id)}<IconCheck size={12} stroke={3} />{/if}
 							</button>
 
 							<!-- Thumbnail -->
@@ -889,6 +1005,11 @@
 								/>
 								<!-- Format badge + page count -->
 								<span class="format-badge">{mimeLabel(a.mime)}</span>
+								{#if hasFailedJob(a)}
+									<span class="job-failed-badge" title={mt.cardFailed} aria-label="{mt.cardFailed}: {a.filename}" role="img">
+										<IconAlertTriangle size={12} stroke={2} />
+									</span>
+								{/if}
 								{#if (a.mime === 'application/pdf' || a.mime === 'application/postscript')}
 									{@const pc = (a.metadata as Record<string,unknown>)?.pageCount as number | undefined}
 									{#if pc && pc > 1}
@@ -896,15 +1017,15 @@
 									{/if}
 								{/if}
 								<!-- Hover actions -->
-								<div class="card-actions">
-									<button class="card-action" title={m.typo_preview()} onclick={(e) => { e.stopPropagation(); detailAsset = a; }}>
-										<IconEye size={13} stroke={2} />
+								<div class="card-actions" role="group" aria-label={a.filename}>
+									<button class="card-action" title={m.typo_preview()} aria-label="{m.typo_preview()}: {a.filename}" onclick={(e) => { e.stopPropagation(); detailAsset = a; }}>
+										<IconEye size={15} stroke={1.75} />
 									</button>
-									<button class="card-action" title={m.assets_detail_download()} onclick={(e) => { e.stopPropagation(); download(a); }}>
-										<IconDownload size={13} stroke={2} />
+									<button class="card-action" title={m.assets_detail_download()} aria-label="{m.assets_detail_download()}: {a.filename}" onclick={(e) => { e.stopPropagation(); download(a); }}>
+										<IconDownload size={15} stroke={1.75} />
 									</button>
-									<button class="card-action del" title={m.assets_detail_delete()} onclick={(e) => { e.stopPropagation(); confirmDel = a; }}>
-										<IconTrash size={13} stroke={2} />
+									<button class="card-action del" title={m.assets_detail_delete()} aria-label="{m.assets_detail_delete()}: {a.filename}" onclick={(e) => { e.stopPropagation(); confirmDel = a; }}>
+										<IconTrash size={15} stroke={1.75} />
 									</button>
 								</div>
 							</div>
@@ -947,9 +1068,9 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 						<div class="list-row" class:sel={selected.has(a.id)} onclick={() => detailAsset = a}>
 							<span class="lr-check">
-								<button class="card-check sm" class:visible={selected.has(a.id)} aria-label={m.assets_select_item()} aria-pressed={selected.has(a.id)}
+								<button class="card-check sm" class:visible={selected.has(a.id)} aria-label="{m.assets_select_item()}: {a.filename}" aria-pressed={selected.has(a.id)}
 									onclick={(e) => { e.stopPropagation(); toggleSelect(a.id); }}>
-									{#if selected.has(a.id)}<IconCheck size={9} stroke={3} />{/if}
+									{#if selected.has(a.id)}<IconCheck size={11} stroke={3} />{/if}
 								</button>
 							</span>
 							<span class="lr-name">
@@ -960,7 +1081,7 @@
 										<MimeIcon size={16} stroke={1.5} />
 									{/if}
 								</span>
-								{a.filename}
+								<span class="lr-filename">{a.filename}</span>
 							</span>
 							<span class="lr-type"><span class="format-badge sm">{mimeLabel(a.mime)}</span></span>
 							<span class="lr-size">{fmtSize(Number(a.size))}</span>
@@ -971,9 +1092,10 @@
 									<span class="mini-tag">#{tag}</span>
 								{/each}
 							</span>
-							<span class="lr-actions" onclick={(e) => e.stopPropagation()}>
-								<button class="icon-btn xs" title={m.assets_detail_download()} onclick={() => download(a)}><IconDownload size={13} stroke={1.75} /></button>
-								<button class="icon-btn xs" title={m.assets_detail_delete()} onclick={() => { confirmDel = a; }}><IconTrash size={13} stroke={1.75} /></button>
+							<span class="lr-actions" role="group" aria-label={a.filename}>
+								<button class="row-act" title={m.typo_preview()} aria-label="{m.typo_preview()}: {a.filename}" onclick={(e) => { e.stopPropagation(); detailAsset = a; }}><IconEye size={15} stroke={1.75} /></button>
+								<button class="row-act" title={m.assets_detail_download()} aria-label="{m.assets_detail_download()}: {a.filename}" onclick={(e) => { e.stopPropagation(); download(a); }}><IconDownload size={15} stroke={1.75} /></button>
+								<button class="row-act danger" title={m.assets_detail_delete()} aria-label="{m.assets_detail_delete()}: {a.filename}" onclick={(e) => { e.stopPropagation(); confirmDel = a; }}><IconTrash size={15} stroke={1.75} /></button>
 							</span>
 						</div>
 					{/each}
@@ -1000,7 +1122,7 @@
 		<aside class="drawer">
 			<div class="drawer-head">
 				<span class="drawer-title">{m.assets_details()}</span>
-				<button type="button" class="icon-btn" aria-label="Close details" onclick={closeDetailDrawer}>
+				<button type="button" class="icon-btn" aria-label={m.common_close()} title={m.common_close()} onclick={closeDetailDrawer}>
 					<IconX size={16} stroke={1.75} />
 				</button>
 			</div>
@@ -1034,12 +1156,12 @@
 			{#if pageThumbs.length > 1}
 				<div class="page-strip">
 					{#each pageThumbs as pt, i (pt)}
-						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-						<div class="page-thumb" class:active={activeDrawerPage === i}
+						<button type="button" class="page-thumb" class:active={activeDrawerPage === i}
+							aria-pressed={activeDrawerPage === i} aria-label="{m.assets_detail_pages()} {i + 1}"
 							onclick={() => (activeDrawerPage = i)}>
-							<img src={`/uploads/${pt}`} alt="Page {i+1}" loading="lazy" />
-							<span class="page-num">{i + 1}</span>
-						</div>
+							<img src={`/uploads/${pt}`} alt="" loading="lazy" />
+							<span class="page-num" aria-hidden="true">{i + 1}</span>
+						</button>
 					{/each}
 				</div>
 			{/if}
@@ -1095,6 +1217,46 @@
 					</div>
 				</div>
 
+				<!-- Processing status: only outputs that were requested for this file -->
+				{#if a.jobs.length > 0}
+					{@const failedCount = a.jobs.filter((j) => j.status === 'failed').length}
+					<div class="drawer-section">
+						<div class="drawer-section-head">
+							<span>{mt.title}</span>
+							{#if failedCount > 1}
+								<button class="link-btn" disabled={retrying[`${a.id}:*`]} onclick={() => retryProcessing(a)}>
+									<IconRefresh size={12} stroke={2} /> {mt.retryAll}
+								</button>
+							{/if}
+						</div>
+						<ul class="job-list" aria-live="polite">
+							{#each a.jobs as job (job.kind)}
+								<li class="job-row" data-status={job.status}>
+									<div class="job-line">
+										<span class="job-kind">{mt.kinds[job.kind] ?? job.kind}</span>
+										<span class="job-status">
+											{#if job.status === 'processing'}<span class="spinner xs" aria-hidden="true"></span>{/if}
+											{mt.status[job.status] ?? job.status}
+											{#if job.attempts > 1 && job.status !== 'ready'}<span class="job-attempt">· {mt.attempt(job.attempts)}</span>{/if}
+										</span>
+										{#if job.status === 'failed'}
+											<button class="link-btn" disabled={retrying[`${a.id}:${job.kind}`]} onclick={() => retryProcessing(a, job.kind)}>
+												<IconRefresh size={12} stroke={2} /> {mt.retry}
+											</button>
+										{/if}
+									</div>
+									{#if job.error && job.status === 'failed'}
+										<p class="job-error">{job.error}</p>
+										<p class="job-note">{mt.originalSafe}</p>
+									{:else if job.error && job.status === 'pending'}
+										<p class="job-note">{mt.retryingAfter} {job.error}</p>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+
 				<!-- Convert -->
 				{#if a.mime.startsWith('image/') && !['image/webp','image/avif','image/svg+xml'].includes(a.mime)}
 					<div class="drawer-section">
@@ -1142,7 +1304,7 @@
 		<aside class="mobile-sidebar-sheet">
 			<div class="mobile-sheet-head">
 				<span>{m.assets_browse()}</span>
-				<button class="icon-btn" aria-label="Close" onclick={() => (showMobileSidebar = false)}>
+				<button class="icon-btn" aria-label={m.common_close()} title={m.common_close()} onclick={() => (showMobileSidebar = false)}>
 					<IconX size={16} stroke={1.75} />
 				</button>
 			</div>
@@ -1219,15 +1381,15 @@
 				{#each (a.tags ?? []) as tag (tag)}
 					<span class="tag-pill">
 						#{tag}
-						<button onclick={() => removeTag(a, tag)}><IconX size={10} stroke={2.5} /></button>
+						<button aria-label="{m.common_remove()}: #{tag}" title={m.common_remove()} onclick={() => removeTag(a, tag)}><IconX size={12} stroke={2.25} /></button>
 					</span>
 				{/each}
 			</div>
 			<div class="tag-input-row">
 				<IconTag size={14} stroke={1.75} />
-				<input class="tag-text-input" placeholder="Add tag…" bind:value={tagInput}
+				<input class="tag-text-input" placeholder="{m.common_add()}…" aria-label={m.assets_tags_title()} bind:value={tagInput}
 					onkeydown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(a, tagInput); } }} />
-				<button class="btn-sm primary" onclick={() => addTag(a, tagInput)}>Add</button>
+				<button class="btn-sm primary" onclick={() => addTag(a, tagInput)}>{m.common_add()}</button>
 			</div>
 			<p class="tag-hint">{m.assets_tags_hint()}</p>
 	</Modal>
@@ -1478,30 +1640,28 @@
 .folder-actions {
 	position:relative;
 	display:flex; align-items:center; gap: 4px; flex-shrink:0; margin-left: 4px;
-	opacity:0.45; transition:opacity 0.12s;
 }
-.folder-row:hover .folder-actions,
-.folder-row:focus-within .folder-actions { opacity:1; }
-@media (pointer:coarse) { .folder-actions { opacity:1; } }
-.folder-menu-trigger { background:var(--color-surface); }
+/* Always present (discoverable), quiet until the row is engaged */
+.folder-menu-trigger { border-color:transparent; color:var(--color-muted); }
+.folder-row:hover .folder-menu-trigger,
+.folder-row:focus-within .folder-menu-trigger,
+.folder-menu-trigger[aria-expanded="true"] { border-color:var(--color-border); background:var(--color-surface); color:var(--color-text); }
 .folder-menu {
-	position:absolute; top:28px; right:0; z-index:30;
-	min-width:132px; padding: 4px;
+	position:absolute; top:32px; right:0; z-index:30;
+	min-width:156px; padding: 4px;
 	border:1px solid var(--color-border); border-radius: var(--radius);
 	background:var(--color-surface); box-shadow:var(--shadow-lg);
 	display:flex; flex-direction:column; gap: 4px;
 }
 .folder-menu button {
 	display:flex; align-items:center; gap: 8px; width:100%;
-	height:30px; padding: 0 8px; border:0; border-radius: var(--radius);
+	height:34px; padding: 0 10px; border:0; border-radius: var(--radius);
 	background:none; color:var(--color-text); font-size: var(--text-sm);
 	text-align:left; cursor:pointer;
 }
-.folder-menu button:hover { background:var(--color-hover); }
+.folder-menu button:hover, .folder-menu button:focus-visible { background:var(--color-hover); outline:none; }
 .folder-menu button.danger { color:var(--color-danger); }
-
-/* xs icon button variant */
-.icon-btn.xs { width:20px; height:20px; padding: 0; }
+.folder-menu button.danger:hover { background:var(--color-danger-subtle); }
 
 /* Inline rename row */
 .rename-row {
@@ -1546,7 +1706,7 @@
 	font-size: var(--text-xs); color:var(--color-muted);
 	overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
-.page-count { font-size: var(--text-sm); color:var(--color-muted); }
+.page-count { font-size: var(--text-sm); color:var(--color-muted); font-variant-numeric: tabular-nums; white-space:nowrap; }
 .sr-only {
 	position:absolute; width:1px; height:1px; padding: 0; margin: -4px;
 	overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
@@ -1560,7 +1720,43 @@
 	display:inline-flex; align-items:center; gap: 4px; height:32px; padding: 0 12px;
 	border-radius: var(--radius); font-size: var(--text-sm); font-weight: 500; cursor:pointer; border:1px solid var(--color-border); background:none; color:var(--color-text);
 }
-.btn-sm.ghost:hover { background:var(--color-hover); border-color: var(--color-border-strong); }
+.btn-sm.ghost { background:var(--color-surface); box-shadow: var(--shadow-xs); }
+.btn-sm.ghost:hover { border-color: var(--color-border-strong); }
+.btn-sm.quiet { border-color:transparent; color:var(--color-text-secondary); }
+.btn-sm.quiet:hover { background:var(--color-hover); color:var(--color-text); }
+.btn-sm:focus-visible, .icon-btn:focus-visible, .seg-btn:focus-visible, .row-act:focus-visible,
+.card-action:focus-visible, .type-tab:focus-visible, .tag-chip:focus-visible, .page-thumb:focus-visible,
+.search-clear:focus-visible, .active-filter-bar button:focus-visible, .folder-row:focus-visible {
+	outline:none; box-shadow: var(--focus-ring);
+}
+.upload-btn:focus-within { box-shadow: var(--focus-ring); }
+/* Keep native file inputs keyboard-reachable (display:none removes them from tab order) */
+.file-input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; clip:rect(0,0,0,0); }
+.upload-btn { position:relative; }
+
+/* Segmented grid/list toggle */
+.view-toggle {
+	display:inline-flex; padding: 2px; gap: 2px;
+	border:1px solid var(--color-border); border-radius: var(--radius); background:var(--color-surface-raised);
+}
+.seg-btn {
+	display:grid; place-items:center; width:30px; height:28px; padding: 0;
+	border:0; border-radius: var(--radius-sm); background:none; color:var(--color-muted); cursor:pointer;
+	transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.seg-btn:hover { color:var(--color-text); }
+.seg-btn.active { background:var(--color-surface); color:var(--color-text); box-shadow: var(--shadow-xs), 0 0 0 1px var(--color-border); }
+
+/* Bulk selection toolbar */
+.bulk-bar {
+	display:flex; align-items:center; justify-content:space-between; gap: var(--space-3); flex-wrap:wrap;
+	margin: var(--space-4) var(--space-8) 0; padding: 6px 6px 6px 14px;
+	border:1px solid var(--color-border-strong); border-radius: var(--radius-lg);
+	background:var(--color-surface-raised); box-shadow: var(--shadow-xs);
+}
+.bulk-count { display:inline-flex; align-items:baseline; gap: 6px; font-size: var(--text-sm); color:var(--color-text-secondary); }
+.bulk-num { font-weight: 600; color:var(--color-text); font-variant-numeric: tabular-nums; }
+.bulk-actions { display:flex; align-items:center; gap: 6px; flex-wrap:wrap; }
 .btn-sm.danger { color:var(--color-danger); border-color:var(--color-danger-border); background:var(--color-danger-subtle); }
 .btn-sm.danger:hover { background:var(--color-danger-border); }
 .btn-sm.primary { background:var(--color-accent); color: var(--color-accent-contrast); border-color:var(--color-accent); }
@@ -1571,8 +1767,7 @@
 	color:var(--color-muted); cursor:pointer; transition:all var(--dur-fast) var(--ease);
 }
 .icon-btn:hover { background:var(--color-surface); color:var(--color-text); border-color:var(--color-border-strong); }
-.icon-btn.active { background:var(--color-surface); color:var(--color-text); border-color:var(--color-border-strong); box-shadow: var(--shadow-xs); }
-.icon-btn.xs { width:26px; height:26px; border-radius: var(--radius); }
+.icon-btn.xs { width:28px; height:28px; padding: 0; border-radius: var(--radius); }
 
 /* Filter bar */
 .filter-bar {
@@ -1589,7 +1784,7 @@
 }
 .type-tab:hover { color:var(--color-text); }
 .type-tab.active { color:var(--color-text); border-bottom-color:var(--color-accent); font-weight: 500; }
-.tab-count { font-size: var(--text-xs); color: var(--color-placeholder); font-variant-numeric: tabular-nums; }
+.tab-count { font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .type-tab.active .tab-count { color: var(--color-muted); }
 
 .filter-right { display:flex; align-items:center; gap: 8px; flex-shrink:0; }
@@ -1604,15 +1799,20 @@
 	font-size: var(--text-sm); background:var(--color-surface); color:var(--color-text); width:180px; outline:none;
 }
 .search-input:focus { border-color:var(--color-border-focus); box-shadow: var(--focus-ring); }
-.search-clear { position:absolute; right:6px; display:flex; border:none; background:none; cursor:pointer; color:var(--color-muted); }
+.search-input::-webkit-search-cancel-button { display:none; }
+.search-clear { position:absolute; right:4px; display:grid; place-items:center; width:24px; height:24px; padding: 0; border:none; border-radius: var(--radius-sm); background:none; cursor:pointer; color:var(--color-muted); }
+.search-clear:hover { background:var(--color-hover); color:var(--color-text); }
 
 .active-filter-bar {
 	display:flex; align-items:center; justify-content:space-between; flex-shrink:0;
 	padding: 8px var(--space-8); background:var(--color-accent-subtle);
 	border-bottom:1px solid var(--color-border);
-	font-size: var(--text-sm); color:var(--color-muted);
+	font-size: var(--text-sm); color:var(--color-text-secondary);
 }
-.active-filter-bar button { display:flex; align-items:center; border:none; background:none; cursor:pointer; color:var(--color-muted); }
+.active-filter-bar > span { display:inline-flex; align-items:center; gap: 6px; }
+.active-filter-bar strong { color:var(--color-text); }
+.active-filter-bar button { display:grid; place-items:center; width:28px; height:28px; padding: 0; border:none; border-radius: var(--radius); background:none; cursor:pointer; color:var(--color-text-secondary); }
+.active-filter-bar button:hover { background:var(--color-surface); color:var(--color-text); }
 
 /* Upload toasts */
 .upload-toasts {
@@ -1632,12 +1832,6 @@
 /* ── Content ─────────────────────────────────────────────────────────────── */
 .content-area { flex:1; overflow-y:auto; padding: var(--space-6) var(--space-8) var(--space-12); }
 
-/* Empty state */
-.empty-state { display:flex; flex-direction:column; align-items:center; text-align:center; gap: 8px; padding: 80px 32px; }
-.empty-icon  { margin-bottom: 8px; opacity:0.3; color:var(--color-muted); }
-.empty-title { font-size: var(--text-lg); font-weight: 500; letter-spacing: var(--tracking-snug); }
-.empty-sub   { font-size: var(--text-base); color:var(--color-muted); max-width:260px; line-height:1.5; }
-.mt { margin-top: 8px; }
 
 /* Grid */
 .asset-grid {
@@ -1653,14 +1847,16 @@
 .asset-card.sel  { border-color:var(--color-accent); box-shadow:0 0 0 1px var(--color-accent), var(--shadow); }
 
 .card-check {
-	position:absolute; top:8px; left:8px; z-index:5; width:24px; height:24px;
-	border-radius: var(--radius); border:2px solid rgba(255,255,255,.65); background:rgba(255,255,255,.15);
-	backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center;
-	opacity:0; transition:opacity 0.1s; color:var(--color-accent); cursor:pointer;
+	position:absolute; top:8px; left:8px; z-index:5; width:26px; height:26px; padding: 0;
+	border-radius: var(--radius); border:1.5px solid rgba(20,20,20,.35); background:rgba(255,255,255,.92);
+	box-shadow: 0 1px 2px rgba(0,0,0,.12);
+	display:flex; align-items:center; justify-content:center;
+	opacity:0; transition:opacity var(--dur-fast) var(--ease); color: var(--color-accent-contrast); cursor:pointer;
 }
-.card-check.sm { width:17px; height:17px; border-radius: var(--radius-sm); position:static; opacity:1; }
-.card-check.visible, .asset-card:hover .card-check { opacity:1; }
-.asset-card.sel .card-check { background:var(--color-accent); border-color:var(--color-accent); color: var(--color-accent-contrast); }
+.card-check.sm { width:20px; height:20px; border-radius: var(--radius-sm); position:static; opacity:1; border-color: var(--color-border-strong); background: var(--color-surface); box-shadow:none; }
+.card-check.visible, .asset-card:hover .card-check, .card-check:focus-visible { opacity:1; }
+.card-check:focus-visible { box-shadow: var(--focus-ring); outline:none; }
+.asset-card.sel .card-check, .list-row.sel .card-check.sm { background:var(--color-accent); border-color:var(--color-accent); color: var(--color-accent-contrast); }
 
 .card-thumb {
 	width:100%; aspect-ratio:4/3; overflow:hidden; background:var(--color-surface-raised);
@@ -1675,20 +1871,45 @@
 }
 .format-badge.sm { position:static; font-size: var(--text-2xs); background:var(--color-surface-raised); color:var(--color-muted); border:1px solid var(--color-border); }
 
+/* ── Media processing (K3) ─────────────────────────────────────────────────── */
+.job-failed-badge {
+	position:absolute; top:36px; right:8px; display:inline-flex; align-items:center; justify-content:center;
+	width:22px; height:22px; border-radius: var(--radius-xs);
+	background:var(--color-danger-subtle); color:var(--color-danger); border:1px solid var(--color-danger-border);
+}
+.media-banner {
+	display:flex; gap: 8px; align-items:flex-start; margin: 0 0 12px; padding: 8px 12px;
+	font-size: var(--text-sm); border-radius: var(--radius-sm);
+	background:var(--color-danger-subtle); color:var(--color-text); border:1px solid var(--color-danger-border);
+}
+.media-banner :global(svg) { flex-shrink:0; margin-top: 3px; color:var(--color-danger); }
+.media-banner p + p { margin-top: 4px; }
+.job-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap: 8px; }
+.job-row { display:flex; flex-direction:column; gap: 4px; font-size: var(--text-sm); }
+.job-line { display:flex; align-items:center; gap: 8px; }
+.job-kind { flex:1; min-width:0; }
+.job-status { display:inline-flex; align-items:center; gap: 4px; color:var(--color-muted); font-variant-numeric: tabular-nums; }
+.job-row[data-status='ready'] .job-status { color:var(--color-text-secondary); }
+.job-row[data-status='failed'] .job-status { color:var(--color-danger); font-weight: 500; }
+.job-attempt { color:var(--color-muted); font-weight: 400; }
+.job-error { margin:0; font-family: var(--font-mono); font-size: var(--text-xs); color:var(--color-danger); word-break:break-word; }
+.job-note { margin:0; font-size: var(--text-xs); color:var(--color-muted); }
+
 .card-actions {
 	position:absolute; bottom:0; left:0; right:0; display:flex; justify-content:flex-end;
-	gap: 4px; padding: 4px;
-	background:linear-gradient(to top,rgba(0,0,0,.5) 0%,transparent 100%);
-	opacity:0; transition:opacity 0.15s;
+	gap: 4px; padding: 6px;
+	background:linear-gradient(to top,rgba(0,0,0,.42) 0%,transparent 100%);
+	opacity:0; transition:opacity var(--dur-fast) var(--ease);
 }
-.asset-card:hover .card-actions { opacity:1; }
+.asset-card:hover .card-actions, .card-actions:focus-within { opacity:1; }
 .card-action {
-	display:flex; align-items:center; justify-content:center; width:26px; height:26px;
-	border-radius: var(--radius); background:rgba(255,255,255,.88); backdrop-filter:blur(4px);
-	color:#111; cursor:pointer; border:none; transition:background 0.1s;
+	display:flex; align-items:center; justify-content:center; width:30px; height:30px; padding: 0;
+	border-radius: var(--radius); background:rgba(255,255,255,.94);
+	box-shadow: 0 1px 2px rgba(0,0,0,.16);
+	color:#1c1c1b; cursor:pointer; border:none; transition:background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .card-action:hover { background:#fff; }
-.card-action.del:hover { color:var(--color-danger); }
+.card-action.del:hover { color:#b42318; }
 
 .card-meta { padding: 8px 12px 12px; }
 .card-name  { font-size: var(--text-sm); font-weight: 500; letter-spacing: var(--tracking-snug); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom: 4px; }
@@ -1698,25 +1919,34 @@
 /* List view */
 .asset-list { display:flex; flex-direction:column; gap: 0; }
 .list-head {
-	display:grid; grid-template-columns:28px 1fr 80px 70px 100px 90px 120px 60px;
+	display:grid; grid-template-columns:28px minmax(0,1fr) 80px 70px 100px 90px 120px 104px;
 	gap: 0; padding: 8px 8px; font-size: var(--text-2xs); font-weight: 500; color:var(--color-muted);
 	text-transform:uppercase; letter-spacing:var(--tracking-eyebrow); border-bottom:1px solid var(--color-border-strong);
 }
 .list-row {
-	display:grid; grid-template-columns:28px 1fr 80px 70px 100px 90px 120px 60px;
-	gap: 0; padding: 8px 8px; font-size: var(--text-sm); cursor:pointer;
+	display:grid; grid-template-columns:28px minmax(0,1fr) 80px 70px 100px 90px 120px 104px;
+	gap: 0; padding: 6px 8px; min-height:48px; font-size: var(--text-sm); cursor:pointer;
 	border-bottom:1px solid var(--color-border); align-items:center;
 	transition:background 0.1s;
 }
 .list-row:hover { background:var(--color-surface); }
 .list-row.sel { background:var(--color-accent-subtle); }
 .lr-check { display:flex; align-items:center; }
-.lr-name  { display:flex; align-items:center; gap: 8px; overflow:hidden; }
+.lr-name  { display:flex; align-items:center; gap: 10px; overflow:hidden; min-width:0; padding-right: 8px; font-weight: 500; }
+.lr-filename { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lr-thumb { width:28px; height:28px; border-radius: var(--radius-sm); overflow:hidden; background:var(--color-surface-raised); display:flex; align-items:center; justify-content:center; flex-shrink:0; color:var(--color-muted); }
 .lr-img   { width:100%; height:100%; object-fit:cover; }
 .lr-type, .lr-size, .lr-folder, .lr-date { color:var(--color-muted); font-size: var(--text-sm); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lr-tags  { display:flex; flex-wrap:wrap; gap: 4px; }
-.lr-actions { display:flex; align-items:center; gap: 4px; justify-content:flex-end; }
+.lr-actions { display:flex; align-items:center; gap: 2px; justify-content:flex-end; }
+.row-act {
+	display:grid; place-items:center; width:32px; height:32px; padding: 0;
+	border:1px solid transparent; border-radius: var(--radius); background:none;
+	color:var(--color-text-secondary); cursor:pointer;
+	transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.row-act:hover { background:var(--color-surface); border-color:var(--color-border); color:var(--color-text); }
+.row-act.danger:hover { background:var(--color-danger-subtle); border-color:var(--color-danger-border); color:var(--color-danger); }
 /* Tags */
 .mini-tag {
 	display:inline-block; font-size: var(--text-2xs); padding: 4px 8px; border-radius: var(--radius-xs);
@@ -1772,7 +2002,7 @@
 .drawer-section { display:flex; flex-direction:column; gap: 8px; }
 .drawer-section-head { display:flex; align-items:center; justify-content:space-between; font-size: var(--text-2xs); font-weight: 500; text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); color: var(--color-muted); }
 .drawer-tags { display:flex; flex-wrap:wrap; gap: 4px; }
-.drawer-empty-note { font-size: var(--text-sm); color:var(--color-placeholder); }
+.drawer-empty-note { font-size: var(--text-sm); color:var(--color-muted); }
 .drawer-location { display:flex; align-items:center; gap: 4px; min-width:0; font-size: var(--text-sm); color:var(--color-muted); }
 .drawer-location :global(.breadcrumbs) { flex:1; min-width:0; }
 .link-btn {
@@ -1835,7 +2065,8 @@
 	border:1px solid color-mix(in srgb,var(--color-accent) 20%,transparent);
 	border-radius: var(--radius-sm); font-size: var(--text-sm); color:var(--color-accent);
 }
-.tag-pill button { display:flex; align-items:center; background:none; border:none; cursor:pointer; color:inherit; padding: 0; }
+.tag-pill button { display:grid; place-items:center; width:20px; height:20px; margin-right:-4px; border-radius: var(--radius-xs); background:none; border:none; cursor:pointer; color:inherit; padding: 0; }
+.tag-pill button:hover { background:color-mix(in srgb,var(--color-accent) 14%,transparent); }
 .tag-input-row {
 	display:flex; align-items:center; gap: 8px; padding: 8px 8px;
 	border:1px solid var(--color-border); border-radius: var(--radius); margin-bottom: 8px;
@@ -1866,7 +2097,7 @@
 .mobile-nav-btn { display:none; }
 
 /* Page count warn */
-.page-count-warn { font-size: var(--text-xs); color:var(--color-muted); opacity:0.7; }
+.page-count-warn { font-size: var(--text-xs); color:var(--color-warning); }
 
 /* Mobile sidebar sheet */
 .mobile-sidebar-backdrop {
@@ -1890,14 +2121,46 @@
 	.mobile-nav-btn { display:flex; }
 	.topbar, .content-area { padding-left: 16px; padding-right: 16px; }
 	.filter-bar { padding: 0 16px; }
-	.asset-grid { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap: 8px; }
-	.list-head, .list-row { grid-template-columns:28px 1fr 70px 60px 60px; }
-	.lh-folder,.lr-folder,.lh-date,.lr-date,.lh-tags,.lr-tags { display:none; }
+	.topbar { padding-top: var(--space-5); }
+	.topbar-left { flex: 1 1 auto; flex-wrap: wrap; }
+	.topbar-right { width: 100%; justify-content: space-between; }
+	.bulk-bar { margin: var(--space-3) 16px 0; }
+	.filter-bar { flex-direction: column; align-items: stretch; gap: var(--space-2); margin-top: var(--space-4); padding-top: 0; }
+	.type-tabs { margin-bottom: 0; }
+	.filter-right { order: -1; width: 100%; }
+	.search-wrap { flex: 1; min-width: 0; }
+	.search-input { width: 100%; height: 36px; font-size: var(--text-base); }
+	.sort-select { height: 36px; max-width: 45%; }
+	.asset-grid { grid-template-columns:repeat(auto-fill,minmax(136px,1fr)); gap: 10px; }
+	.list-head, .list-row { grid-template-columns:28px minmax(0,1fr) 64px 104px; }
+	.lh-folder,.lr-folder,.lh-date,.lr-date,.lh-tags,.lr-tags,.lh-type,.lr-type { display:none; }
 	.drawer { width:100%; }
+	.upload-toasts { left: 16px; right: 16px; width: auto; }
 	/* Touch-friendly cards: always show check + actions (no hover required) */
-	.card-check { opacity:0.6; }
-	.card-actions { opacity:1; background:none; padding: 4px; }
-	.card-action { background:rgba(255,255,255,.75); }
+	.card-check { opacity:1; }
+	.card-actions { opacity:1; background:none; padding: 6px; }
+}
+@media (max-width: 420px) {
+	.asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.card-meta { padding: 8px 10px 10px; }
+	.list-head, .list-row { grid-template-columns:28px minmax(0,1fr) 104px; }
+	.lh-size, .lr-size { display:none; }
+	.lr-thumb { display:none; }
+	.bulk-bar { padding: 6px; }
+	.bulk-count { padding-left: 8px; }
+	/* icon-only bulk buttons at the narrowest widths keep one row; labels stay for AT */
+	.bulk-actions .btn-sm span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+	.bulk-actions .btn-sm { width: 36px; padding: 0; justify-content: center; }
+}
+@media (pointer: coarse) {
+	.row-act, .icon-btn.xs { width: 40px; height: 40px; }
+	.card-action { width: 36px; height: 36px; }
+	.folder-main, .chevron-btn { height: 40px; }
+}
+@media (pointer: coarse) and (max-width: 768px) {
+	.list-head, .list-row { grid-template-columns: 28px minmax(0,1fr) 124px; }
+	.list-head > :not(.lh-check):not(.lh-name):not(.lh-actions),
+	.list-row > :not(.lr-check):not(.lr-name):not(.lr-actions) { display: none; }
 }
 
 /* ── Multi-page PDF ──────────────────────────────────────────────────────── */
@@ -1916,7 +2179,7 @@
 .page-strip::-webkit-scrollbar-thumb { background:var(--color-border); border-radius: var(--radius-xs); }
 
 .page-thumb {
-	position:relative; flex-shrink:0; width:52px; border-radius: var(--radius-sm); overflow:hidden;
+	position:relative; flex-shrink:0; width:52px; padding: 0; border-radius: var(--radius-sm); overflow:hidden;
 	border:2px solid transparent; cursor:pointer; transition:border-color 0.12s;
 	background:var(--color-surface);
 }

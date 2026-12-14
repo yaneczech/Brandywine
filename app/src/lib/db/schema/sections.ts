@@ -39,6 +39,9 @@ export const manualBlocks = pgTable('manual_blocks', {
 	sortOrder: integer('sort_order').notNull().default(0),
 	enabled:   boolean('enabled').notNull().default(true),
 	anchor:    text('anchor'),
+	// Optimistic concurrency: bumped on every content change (config, anchor,
+	// enabled); position changes leave it alone. See migration 0035_conflicts.
+	version:   integer('version').notNull().default(1),
 	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

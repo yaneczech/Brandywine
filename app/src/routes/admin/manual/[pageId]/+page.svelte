@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { BLOCK_GROUPS, allBlockDefinitions, getBlockDefinition, type BlockGroup } from '$lib/blocks';
 	import { blockLabel, blockDesc } from '$lib/blocks/labels';
 	import type { PageData } from './$types';
@@ -24,6 +25,7 @@
 	type Block = {
 		id: string; pageId: string; type: string; config: Record<string, unknown>;
 		sortOrder: number; enabled: boolean; anchor: string | null;
+		version: number;
 	};
 
 	type BrandColor = { id: string; name: string; hex: string };
@@ -116,6 +118,65 @@
 		await saveBlockConfig(editingBlock.id, editingCfg, editingAnchor);
 	}
 
+	// ── Edit conflicts (K5) ───────────────────────────────────────────────────
+	// The server answers 409 when the block changed since this tab loaded it.
+	// The draft in editingCfg/editingAnchor is left untouched until the editor
+	// chooses: keep their own version (saved on top of the newer one) or load
+	// the stored one. After loading, their draft can still be restored once.
+	type Conflict = { blockId: string; current: Block };
+	let conflict = $state<Conflict | null>(null);
+	let setAside = $state<{ blockId: string; cfg: Record<string, unknown>; anchor: string } | null>(null);
+
+	$effect.pre(() => {
+		const id = editingBlockId;
+		if (conflict && conflict.blockId !== id) conflict = null;
+		if (setAside && setAside.blockId !== id) setAside = null;
+	});
+
+	const cs = () => getLocale() === 'cs';
+	const conflictText = {
+		title: () => cs() ? 'Blok mezitím změnil někdo jiný' : 'This block was changed elsewhere',
+		body: () => cs()
+			? 'Vaše úpravy nebyly uloženy a zůstávají v editoru. Vyberte, která verze má platit.'
+			: 'Your edits were not saved and are still in the editor. Choose which version to keep.',
+		keepMine: () => cs() ? 'Uložit moji verzi' : 'Save my version',
+		useTheirs: () => cs() ? 'Načíst uloženou verzi' : 'Load the saved version',
+		restore: () => cs() ? 'Vrátit moje úpravy' : 'Restore my edits',
+		restoreHint: () => cs()
+			? 'Načtena uložená verze. Vaše neuložené úpravy můžete vrátit.'
+			: 'The saved version is loaded. You can bring back your unsaved edits.',
+		toast: () => cs() ? 'Neuloženo: blok mezitím změnil někdo jiný.' : 'Not saved: the block was changed elsewhere.',
+		toggleConflict: () => cs()
+			? 'Blok mezitím změnil někdo jiný. Načetli jsme jeho aktuální stav, zkuste to znovu.'
+			: 'The block was changed elsewhere. Its current state was loaded; please try again.',
+	};
+
+	function isConflict(e: unknown): e is ApiError & { body: { current: Block } } {
+		return e instanceof ApiError && e.status === 409 && e.body?.code === 'version_conflict' && !!e.body?.current;
+	}
+
+	async function keepMine() {
+		if (!conflict) return;
+		const { blockId, current } = conflict;
+		await saveBlockConfig(blockId, editingCfg, editingAnchor, current.version);
+	}
+
+	function useTheirs() {
+		if (!conflict) return;
+		const { blockId, current } = conflict;
+		setAside = { blockId, cfg: { ...editingCfg }, anchor: editingAnchor };
+		conflict = null;
+		// Replacing the block re-seeds editingCfg from the stored version
+		blocks = blocks.map(b => b.id === blockId ? current : b);
+	}
+
+	function restoreMine() {
+		if (!setAside) return;
+		editingCfg = setAside.cfg;
+		editingAnchor = setAside.anchor;
+		setAside = null;
+	}
+
 	// Deep links from the manual audit: ?block=<id> opens that block, ?settings=1 the hero panel
 	onMount(async () => {
 		const params = new URLSearchParams(location.search);
@@ -169,18 +230,29 @@
 
 
 	// ── API helpers ───────────────────────────────────────────────────────────
+	class ApiError extends Error {
+		status: number;
+		body: Record<string, unknown> | null;
+		constructor(message: string, status: number, body: Record<string, unknown> | null) {
+			super(message);
+			this.status = status;
+			this.body = body;
+		}
+	}
+
 	async function apiFetch(url: string, opts: Parameters<typeof fetch>[1]) {
 		const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
 		if (!r.ok) {
 			const txt = await r.text().catch(() => r.statusText);
 			let message = txt || r.statusText;
+			let parsed: Record<string, unknown> | null = null;
 			try {
-				const parsed = JSON.parse(txt);
+				parsed = JSON.parse(txt);
 				if (typeof parsed?.message === 'string') message = parsed.message;
 			} catch {
 				// Keep plain-text response.
 			}
-			throw new Error(message);
+			throw new ApiError(message, r.status, parsed);
 		}
 		return r.status === 204 ? null : r.json();
 	}
@@ -241,10 +313,21 @@
 		try {
 			const updated = await apiFetch(`/api/manual/blocks/${block.id}`, {
 				method: 'PATCH',
-				body: JSON.stringify({ enabled: !block.enabled }),
+				body: JSON.stringify({ enabled: !block.enabled, version: block.version }),
 			}) as Block;
 			blocks = blocks.map(b => b.id === block.id ? updated : b);
 		} catch (e: unknown) {
+			if (isConflict(e)) {
+				if (block.id === editingBlockId) {
+					// Keep the open draft; let the editor decide
+					conflict = { blockId: block.id, current: e.body.current };
+					toast.error(conflictText.toast());
+				} else {
+					blocks = blocks.map(b => b.id === block.id ? e.body.current : b);
+					toast.error(conflictText.toggleConflict());
+				}
+				return;
+			}
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			saving = false;
@@ -292,20 +375,36 @@
 	}
 
 	// Save block config + anchor
-	async function saveBlockConfig(blockId: string, config: Record<string, unknown>, anchor?: string) {
+	// `baseVersion` overrides the version the draft is based on (used when the
+	// editor deliberately saves their version over a newer one).
+	async function saveBlockConfig(blockId: string, config: Record<string, unknown>, anchor?: string, baseVersion?: number) {
 		saving = true;
 		try {
 			const { __anchor, ...cleanConfig } = config;
 			const resolvedAnchor = anchor !== undefined ? anchor : (typeof __anchor === 'string' ? __anchor : undefined);
+			const version = baseVersion ?? (conflict?.blockId === blockId ? undefined : blocks.find(b => b.id === blockId)?.version);
+			if (version === undefined) {
+				// Unresolved conflict: never retry silently with the stale version
+				toast.error(conflictText.toast());
+				return;
+			}
 			const updated = await apiFetch(`/api/manual/blocks/${blockId}`, {
 				method: 'PATCH',
 				body: JSON.stringify({
 					config: cleanConfig,
 					anchor: resolvedAnchor !== undefined ? (resolvedAnchor.trim() || null) : undefined,
+					version,
 				}),
 			}) as Block;
+			if (conflict?.blockId === blockId) conflict = null;
+			setAside = null;
 			blocks = blocks.map(b => b.id === blockId ? updated : b);
 		} catch (e: unknown) {
+			if (isConflict(e)) {
+				conflict = { blockId, current: e.body.current };
+				toast.error(conflictText.toast());
+				return;
+			}
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
 			saving = false;
@@ -318,23 +417,28 @@
 	<div class="main-col">
 		<!-- Header -->
 		<div class="page-header">
-			<a href="/admin/manual" class="back-btn"><IconArrowLeft size={16} stroke={1.5} /> {m.audit_back()}</a>
-			<div class="page-info">
-				<h1>{page.title}</h1>
-				<span class="page-slug muted">/manual/{page.slug}</span>
+			<a href="/admin/manual" class="back-btn"><IconArrowLeft size={15} stroke={1.5} /> {m.audit_back()}</a>
+			<div class="header-main">
+				<div class="page-info">
+					<h1>{page.title}</h1>
+					<span class="page-slug">{data.publicPath}</span>
+				</div>
+				<div class="header-tools" role="group" aria-label={m.editor_page_settings()}>
+					<a href={data.publicPath} target="_blank" rel="noopener" class="tool-btn" title={m.editor_view_in_manual()}>
+						<IconExternalLink size={15} stroke={1.5} /> {m.common_view()}
+					</a>
+					<button class="tool-btn" class:active={showPageSettings}
+						aria-expanded={showPageSettings} aria-controls="page-settings-panel"
+						onclick={() => showPageSettings = !showPageSettings} title={m.editor_page_settings()}>
+						<IconSettings size={15} stroke={1.5} /> {m.editor_hero_and_page()}
+					</button>
+				</div>
 			</div>
-			<a href={data.publicPath} target="_blank" rel="noopener" class="btn-ghost preview-btn" title={m.editor_view_in_manual()}>
-				<IconExternalLink size={15} stroke={1.5} /> {m.common_view()}
-			</a>
-			<button class="btn-ghost settings-btn" class:active={showPageSettings}
-				onclick={() => showPageSettings = !showPageSettings} title={m.editor_page_settings()}>
-				<IconSettings size={16} /> {m.editor_hero_and_page()}
-			</button>
 		</div>
 
 		<!-- Page settings panel -->
 		{#if showPageSettings}
-			<div class="page-settings-panel">
+			<div class="page-settings-panel" id="page-settings-panel">
 				<div class="settings-section">
 					<div class="settings-section-meta">
 						<h2>{m.editor_hero_title()}</h2>
@@ -367,9 +471,9 @@
 					<!-- Feature image -->
 					<div class="field fi-field">
 						<span class="field-label">{m.editor_hero_image()}</span>
-						<div class="fi-input-row">
-							<input type="text" bind:value={pageFeatureImage} placeholder="/uploads/…" class="fi-url-input" />
-							<button class="btn-ghost fi-pick-btn" onclick={() => { assetPickerFor = 'hero'; showAssetPicker = true; }} title={m.editor_pick_asset()}>
+						<div class="joined-field">
+							<input type="text" bind:value={pageFeatureImage} placeholder="/uploads/…" aria-label={m.editor_hero_image()} />
+							<button type="button" class="joined-field-action" onclick={() => { assetPickerFor = 'hero'; showAssetPicker = true; }} title={m.editor_pick_asset()}>
 								<IconPhoto size={15} stroke={1.5} /> {m.be_choose()}
 							</button>
 						</div>
@@ -383,8 +487,8 @@
 							{/if}
 						</div>
 						{#if pageFeatureImage}
-							<div class="bg-size-row">
-				{#each [['cover','Cover'], ['contain','Contain'], ['tile','Tile']] as [val, label] (val)}
+							<div class="bg-size-row" role="radiogroup" aria-label={m.editor_hero_image()}>
+								{#each [['cover','Cover'], ['contain','Contain'], ['tile','Tile']] as [val, label] (val)}
 									<label class="bg-size-opt" class:active={pageHeroBgSize === val}>
 										<input type="radio" name="heroBgSize" value={val} bind:group={pageHeroBgSize} />
 										{label}
@@ -408,32 +512,35 @@
 					<!-- Colors column: bg + text stacked -->
 					<div class="colors-col">
 						<!-- Background color -->
-						<label class="field">
-							<span class="field-label">{m.editor_hero_bg()}</span>
+						<div class="field" role="group" aria-labelledby="hero-bg-label">
+							<span class="field-label" id="hero-bg-label">{m.editor_hero_bg()}</span>
 							<div class="color-picker-row">
-								<input type="color" bind:value={pageBgColor} class="color-swatch-input" />
-								<input type="text" bind:value={pageBgColor} placeholder="#4A1204" class="color-text-input" />
+								<input type="color" bind:value={pageBgColor} class="color-swatch-input" aria-label={m.editor_hero_bg()} />
+								<input type="text" bind:value={pageBgColor} placeholder="#92234A" class="color-text-input" aria-label={m.editor_hero_bg()} />
 							</div>
 							{#if brandColors.length}
 								<div class="palette-swatches">
-				{#each brandColors as c (c.id)}
+									{#each brandColors as c (c.id)}
 										<button
+											type="button"
 											class="palette-swatch"
 											class:selected={pageBgColor === c.hex}
 											style="background:{c.hex}"
 											title={c.name}
+											aria-label={c.name}
+											aria-pressed={pageBgColor === c.hex}
 											onclick={() => pageBgColor = c.hex}
 										></button>
 									{/each}
-									<button class="palette-swatch clear-swatch" title={m.editor_no_color()} aria-label={m.editor_no_color()}
-										onclick={() => pageBgColor = ''}>✕</button>
+									<button type="button" class="palette-swatch clear-swatch" title={m.editor_no_color()} aria-label={m.editor_no_color()}
+										onclick={() => pageBgColor = ''}><IconX size={12} stroke={2} /></button>
 								</div>
 							{/if}
-						</label>
+						</div>
 
 						<!-- Text color + contrast checker -->
-						<label class="field">
-							<span class="field-label">{m.editor_hero_text()}
+						<div class="field" role="group" aria-labelledby="hero-text-label">
+							<span class="field-label" id="hero-text-label">{m.editor_hero_text()}
 								{#if contrastInfo}
 									<span class="contrast-badge" class:ok={contrastInfo.ok} class:fail={!contrastInfo.ok}>
 										{contrastInfo.label} · {contrastInfo.r}:1
@@ -441,22 +548,25 @@
 								{/if}
 							</span>
 							<div class="color-picker-row">
-								<input type="color" bind:value={pageTextColor} class="color-swatch-input" />
-								<input type="text" bind:value={pageTextColor} placeholder="#ffffff" class="color-text-input" />
+								<input type="color" bind:value={pageTextColor} class="color-swatch-input" aria-label={m.editor_hero_text()} />
+								<input type="text" bind:value={pageTextColor} placeholder="#ffffff" class="color-text-input" aria-label={m.editor_hero_text()} />
 							</div>
 							{#if brandColors.length}
 								<div class="palette-swatches">
-				{#each brandColors as c (c.id)}
+									{#each brandColors as c (c.id)}
 										<button
+											type="button"
 											class="palette-swatch"
 											class:selected={pageTextColor === c.hex}
 											style="background:{c.hex}"
 											title={c.name}
+											aria-label={c.name}
+											aria-pressed={pageTextColor === c.hex}
 											onclick={() => pageTextColor = c.hex}
 										></button>
 									{/each}
-									<button class="palette-swatch clear-swatch" title={m.editor_no_color()} aria-label={m.editor_no_color()}
-										onclick={() => pageTextColor = ''}>✕</button>
+									<button type="button" class="palette-swatch clear-swatch" title={m.editor_no_color()} aria-label={m.editor_no_color()}
+										onclick={() => pageTextColor = ''}><IconX size={12} stroke={2} /></button>
 								</div>
 							{/if}
 							{#if pageBgColor && pageTextColor}
@@ -464,7 +574,7 @@
 									{m.editor_contrast_sample()}
 								</div>
 							{/if}
-						</label>
+						</div>
 					</div>
 				</div>
 				<div class="settings-actions">
@@ -478,56 +588,73 @@
 
 
 		<!-- Block list -->
-		<div class="block-list" style="margin-top: {showPageSettings ? 0 : '1.5rem'}">
+		<div class="block-list" class:spaced={!showPageSettings}>
 			{#if blocks.length === 0}
-				<div class="empty-state">
-					<p>{m.editor_no_blocks()}</p>
-					<button class="btn btn-primary" onclick={() => openBlockPicker(null)}>
-						<IconPlus size={16} /> {m.editor_add_first_block()}
-					</button>
-				</div>
+				<EmptyState icon={IconPlus} title={m.editor_no_blocks()}>
+					{#snippet action()}
+						<button class="btn btn-primary" onclick={() => openBlockPicker(null)}>
+							<IconPlus size={16} /> {m.editor_add_first_block()}
+						</button>
+						<a class="help-inline" href="/admin/help/first-manual" target="_blank" rel="noopener">{cs() ? 'Návod: první manuál (nová záložka)' : 'Guide: your first manual (new tab)'}</a>
+					{/snippet}
+				</EmptyState>
 			{:else}
 				{#each blocks as block, i (block.id)}
-					<div class="block-row" class:disabled={!block.enabled} class:active={editingBlockId === block.id}>
+					{@const def = getBlockDefinition(block.type)}
+					{@const label = BLOCK_LABELS[block.type] ?? block.type}
+					{@const heading = blockConfigText(block, 'heading')}
+					<div class="block-row" class:is-hidden={!block.enabled} class:active={editingBlockId === block.id}>
 						<!-- Row header -->
 						<div class="block-row-header">
-							<div class="block-drag">
-								<IconGripVertical size={16} />
-							</div>
-
 							<div class="block-body" role="button" tabindex="0"
+								aria-expanded={editingBlockId === block.id}
 								onclick={() => editingBlockId = editingBlockId === block.id ? null : block.id}
-								onkeydown={e => e.key === 'Enter' && (editingBlockId = editingBlockId === block.id ? null : block.id)}
+								onkeydown={e => {
+									if (e.key === 'Enter' || e.key === ' ') {
+										e.preventDefault();
+										editingBlockId = editingBlockId === block.id ? null : block.id;
+									}
+								}}
 								>
-									<span class="block-type-badge">{BLOCK_LABELS[block.type] ?? block.type}</span>
-									{#if blockConfigText(block, 'heading')}
-										<span class="block-title">{blockConfigText(block, 'heading')}</span>
-									{/if}
-									{#if block.anchor}
-										<span class="block-anchor muted">#{block.anchor}</span>
-									{/if}
-									{#if blockConfigText(block, 'calloutType') === 'attention'}
-										<span class="callout-badge">attention</span>
-									{:else if blockConfigText(block, 'calloutType') === 'alert'}
-										<span class="callout-badge alert">alert</span>
-									{/if}
-									{#if !block.enabled}
-										<span class="hidden-badge">skryto</span>
-									{/if}
+									<span class="block-icon" aria-hidden="true">
+										{#if def}<def.icon size={16} stroke={1.5} />{:else}<IconGripVertical size={16} />{/if}
+									</span>
+									<span class="block-text">
+										<span class="block-type">{label}</span>
+										{#if heading}
+											<span class="block-title">{heading}</span>
+										{/if}
+									</span>
+									<span class="block-meta">
+										{#if block.anchor}
+											<span class="block-anchor">#{block.anchor}</span>
+										{/if}
+										{#if blockConfigText(block, 'calloutType') === 'attention'}
+											<span class="callout-badge">attention</span>
+										{:else if blockConfigText(block, 'calloutType') === 'alert'}
+											<span class="callout-badge alert">alert</span>
+										{/if}
+										{#if !block.enabled}
+											<span class="hidden-badge" title={m.audit_block_hidden()}>
+												<IconEyeOff size={12} stroke={2} /><span class="sr-only">{m.audit_block_hidden()}</span>
+											</span>
+										{/if}
+									</span>
 							</div>
 
-							<div class="block-actions">
-								<button class="btn-ghost sm" onclick={() => moveBlock(block.id, 'up')} disabled={i === 0} title={m.editor_move_up()} aria-label={m.editor_move_up()}>
-									<IconChevronUp size={14} />
+							<div class="block-actions" role="group" aria-label={heading || label}>
+								<button class="act" onclick={() => moveBlock(block.id, 'up')} disabled={i === 0 || saving} title={m.editor_move_up()} aria-label="{m.editor_move_up()}: {heading || label}">
+									<IconChevronUp size={15} stroke={1.5} />
 								</button>
-								<button class="btn-ghost sm" onclick={() => moveBlock(block.id, 'down')} disabled={i === blocks.length - 1} title={m.editor_move_down()} aria-label={m.editor_move_down()}>
-									<IconChevronDown size={14} />
+								<button class="act" onclick={() => moveBlock(block.id, 'down')} disabled={i === blocks.length - 1 || saving} title={m.editor_move_down()} aria-label="{m.editor_move_down()}: {heading || label}">
+									<IconChevronDown size={15} stroke={1.5} />
 								</button>
-								<button class="btn-ghost sm" onclick={() => toggleBlockEnabled(block)} title={block.enabled ? m.common_hide() : m.common_show()} aria-label={block.enabled ? m.common_hide() : m.common_show()}>
-									{#if block.enabled}<IconEye size={14} />{:else}<IconEyeOff size={14} />{/if}
+								<button class="act" onclick={() => toggleBlockEnabled(block)} disabled={saving} title={block.enabled ? m.common_hide() : m.common_show()} aria-label="{block.enabled ? m.common_hide() : m.common_show()}: {heading || label}">
+									{#if block.enabled}<IconEye size={15} stroke={1.5} />{:else}<IconEyeOff size={15} stroke={1.5} />{/if}
 								</button>
-								<button class="btn-ghost sm danger" onclick={() => confirmDeleteId = block.id} title={m.common_delete()} aria-label={m.common_delete()}>
-									<IconTrash size={14} />
+								<span class="act-sep" aria-hidden="true"></span>
+								<button class="act danger" onclick={() => confirmDeleteId = block.id} title={m.common_delete()} aria-label="{m.common_delete()}: {heading || label}">
+									<IconTrash size={15} stroke={1.5} />
 								</button>
 							</div>
 						</div>
@@ -535,6 +662,23 @@
 						<!-- Inline primary editor (shown when block is selected) -->
 						{#if editingBlockId === block.id}
 							<div class="block-inline-editor">
+								{#if conflict?.blockId === block.id}
+									<div class="edit-conflict" role="alert">
+										<strong>{conflictText.title()}</strong>
+										<p>{conflictText.body()}</p>
+										<div class="edit-conflict-actions">
+											<button class="btn btn-primary" onclick={keepMine} disabled={saving}>{conflictText.keepMine()}</button>
+											<button class="btn btn-secondary" onclick={useTheirs} disabled={saving}>{conflictText.useTheirs()}</button>
+										</div>
+									</div>
+								{:else if setAside?.blockId === block.id}
+									<div class="edit-conflict" role="status">
+										<p>{conflictText.restoreHint()}</p>
+										<div class="edit-conflict-actions">
+											<button class="btn btn-secondary" onclick={restoreMine}>{conflictText.restore()}</button>
+										</div>
+									</div>
+								{/if}
 								<BlockPrimaryEditor
 									{block}
 									cfg={editingCfg}
@@ -599,6 +743,9 @@
 			}} />
 		<kbd>↵</kbd>
 	</div>
+	<p class="help-inline-row">
+		<a class="help-inline" href="/admin/help/blocks" target="_blank" rel="noopener">{cs() ? 'Nápověda: jak vybrat blok (nová záložka)' : 'Help: choosing a block (new tab)'}</a>
+	</p>
 	<div class="picker-body">
 		{#each pickerGroups as group (group.label)}
 			<section class="picker-group">
@@ -674,11 +821,20 @@
 }
 
 /* ── Header ─────────────────────────────────────────────────────────────────── */
-.page-header { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 0; flex-wrap: wrap; }
-.preview-btn { border: 1px solid var(--color-border); font-size: var(--text-sm); margin-left: auto; text-decoration: none; }
-.preview-btn:hover { color: var(--color-text); border-color: var(--color-border-strong); }
-.settings-btn { border: 1px solid var(--color-border); font-size: var(--text-sm); }
-.settings-btn.active { background: var(--color-surface-raised); color: var(--color-text); border-color: var(--color-accent); }
+.page-header { display: flex; flex-direction: column; gap: var(--space-2); }
+.header-main { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.header-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tool-btn {
+	display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
+	border: 1px solid var(--color-border); border-radius: var(--radius);
+	background: var(--color-surface); color: var(--color-text-secondary);
+	font-size: var(--text-sm); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
+	box-shadow: var(--shadow-xs);
+	transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.tool-btn:hover { color: var(--color-text); border-color: var(--color-border-strong); }
+.tool-btn.active { color: var(--color-text); border-color: var(--color-text); background: var(--color-surface-raised); }
+.tool-btn:focus-visible, .back-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .page-settings-panel {
 	background: var(--color-surface-raised); border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg); padding: 20px; margin: 12px 0 24px; display: flex; flex-direction: column; gap: 16px;
@@ -713,16 +869,12 @@
 	border-color: var(--color-border-focus);
 	box-shadow: var(--focus-ring);
 }
-.colors-col { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 20px; }
+.colors-col { flex: 1; min-width: min(220px, 100%); display: flex; flex-direction: column; gap: 20px; }
 .field-label { font-size: var(--text-sm); font-weight: 600; color: var(--color-text); }
 .field-hint { font-size: var(--text-xs); color: var(--color-muted); }
 /* feature image field */
-.fi-field { min-width: 280px; }
+.fi-field { flex: 1 1 280px; min-width: 0; }
 .card-image-field { margin-top: var(--space-5); }
-.fi-input-row { display: flex; gap: 8px; }
-.fi-url-input { flex: 1; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius); font-size: var(--text-base); background: var(--color-surface); color: var(--color-text); outline: none; min-width: 0; }
-.fi-url-input:focus { border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
-.fi-pick-btn { border: 1px solid var(--color-border); padding: 8px 12px; font-size: var(--text-sm); white-space: nowrap; }
 .fi-preview {
 	aspect-ratio: 3 / 2;
 	width: 100%;
@@ -737,24 +889,28 @@
 }
 .fi-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fi-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--color-muted); font-size: var(--text-xs); font-weight: 600; letter-spacing: var(--tracking-eyebrow); }
-.bg-size-row { display: flex; gap: 4px; margin-top: 8px; }
+.bg-size-row { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
 .bg-size-opt {
 	display: flex; align-items: center; gap: 4px;
-	padding: 4px 12px;
+	min-height: 32px; padding: 0 12px;
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius);
-	font-size: var(--text-xs);
-	color: var(--color-muted);
+	background: var(--color-surface);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
 	cursor: pointer;
 	user-select: none;
 	transition: background .1s, border-color .1s, color .1s;
 }
-.bg-size-opt input { display: none; }
+/* Visually hidden but still focusable/keyboard-operable */
+.bg-size-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.bg-size-opt { position: relative; }
+.bg-size-opt:has(input:focus-visible) { box-shadow: var(--focus-ring); border-color: var(--color-border-focus); }
 .bg-size-opt:hover { background: var(--color-hover); color: var(--color-text); }
 .bg-size-opt.active {
-	background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-	border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
-	color: var(--color-accent);
+	background: var(--color-surface-raised);
+	border-color: var(--color-text);
+	color: var(--color-text);
 	font-weight: 500;
 }
 /* color field */
@@ -762,75 +918,141 @@
 .color-swatch-input { width: 36px; height: 36px; border: 1px solid var(--color-border); border-radius: var(--radius); cursor: pointer; padding: 2px; background: none; flex-shrink: 0; }
 .color-text-input { width: 110px; padding: 8px 8px; border: 1px solid var(--color-border); border-radius: var(--radius); font-family: monospace; font-size: var(--text-sm); background: var(--color-surface); color: var(--color-text); outline: none; }
 .color-text-input:focus { border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
-.palette-swatches { display: flex; gap: 4px; flex-wrap: wrap; margin-top: .15rem; }
-.palette-swatch { width: 22px; height: 22px; border-radius: var(--radius-sm); border: 2px solid transparent; cursor: pointer; transition: transform .1s, border-color .1s; }
-.palette-swatch:hover { transform: scale(1.15); }
-.palette-swatch.selected { border-color: var(--color-text); }
-.clear-swatch { background: var(--color-surface); border: 1px solid var(--color-border); font-size: var(--text-2xs); color: var(--color-muted); display: flex; align-items: center; justify-content: center; }
-.contrast-badge { display: inline-flex; align-items: center; margin-left: 8px; padding: .1rem 8px; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 600; letter-spacing: .02em; vertical-align: middle; }
-.contrast-badge.ok   { background: var(--color-success-border); color: var(--color-success); }
-.contrast-badge.fail { background: var(--color-danger-border); color: var(--color-danger); }
+.palette-swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.palette-swatch {
+	width: 28px; height: 28px; padding: 0; border-radius: var(--radius-sm);
+	border: 1px solid color-mix(in srgb, var(--color-text) 14%, transparent);
+	cursor: pointer; transition: box-shadow var(--dur-fast) var(--ease);
+}
+.palette-swatch:hover { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3px var(--color-border-strong); }
+.palette-swatch.selected { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text); }
+.palette-swatch:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.clear-swatch { background: var(--color-surface); border: 1px dashed var(--color-border-strong); color: var(--color-text-secondary); display: grid; place-items: center; }
+.contrast-badge { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; vertical-align: middle; border: 1px solid; }
+.contrast-badge.ok   { background: var(--color-success-subtle); border-color: var(--color-success-border); color: var(--color-success); }
+.contrast-badge.fail { background: var(--color-danger-subtle); border-color: var(--color-danger-border); color: var(--color-danger); }
 .contrast-preview { margin-top: 8px; padding: 8px 12px; border-radius: var(--radius); font-size: var(--text-base); font-weight: 500; }
-.settings-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.settings-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--color-border); }
 
-.back-btn { display: flex; align-items: center; gap: 8px; color: var(--color-muted); text-decoration: none; font-size: var(--text-base); padding: 8px .1rem; }
+.back-btn { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px 0 2px; margin-left: -2px; color: var(--color-text-secondary); text-decoration: none; font-size: var(--text-sm); font-weight: 500; border-radius: var(--radius); }
 .back-btn:hover { color: var(--color-text); }
-.page-info { flex: 1; }
-.page-info h1 { margin: 0 0 .15rem; font-size: 1.3rem; font-weight: 600; }
-.page-slug { font-family: monospace; font-size: var(--text-sm); }
-.muted { color: var(--color-muted); }
+.page-info { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.page-info h1 { margin: 0; font-size: var(--text-2xl); font-weight: 600; letter-spacing: var(--tracking-tight); line-height: var(--leading-tight); overflow-wrap: anywhere; }
+.page-slug { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-muted); overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
 /* ── Block list ─────────────────────────────────────────────────────────────── */
 .block-list { display: flex; flex-direction: column; gap: 0; }
+.block-list.spaced { margin-top: var(--space-6); }
 .block-row {
 	display: flex; flex-direction: column;
 	background: var(--color-surface); border: 1px solid var(--color-border);
-	border-radius: var(--radius); transition: border-color .15s, box-shadow .15s;
+	border-radius: var(--radius-lg); box-shadow: var(--shadow-xs);
+	transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 	overflow: hidden;
 }
-.block-row:hover { border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-border)); }
-.block-row.active { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 13%, transparent); }
-.block-row.disabled { opacity: .55; }
-.block-row-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; }
-.block-drag { color: var(--color-muted); cursor: grab; flex-shrink: 0; }
-.block-body { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.block-type-badge { font-size: var(--text-sm); font-weight: 500; background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: .15rem 8px; white-space: nowrap; }
-.block-title { min-width: 0; color: var(--color-text); font-size: var(--text-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.block-anchor { font-family: monospace; font-size: var(--text-xs); }
-.callout-badge { font-size: var(--text-2xs); background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface-raised)); color: var(--color-accent); border-radius: var(--radius-sm); padding: .1rem 8px; }
-.callout-badge.alert { background: var(--color-danger-border); color: var(--color-danger); }
-.hidden-badge { font-size: var(--text-2xs); background: var(--color-warning-border); color: var(--color-warning); border-radius: var(--radius-sm); padding: .1rem 8px; }
-.block-actions { display: flex; align-items: center; gap: .1rem; flex-shrink: 0; }
+.block-row:hover { border-color: var(--color-border-strong); }
+.block-row.active { border-color: var(--color-text); box-shadow: var(--shadow); }
+.block-row.is-hidden { background: var(--color-surface-raised); border-style: dashed; }
+.block-row.is-hidden .block-type, .block-row.is-hidden .block-title { color: var(--color-muted); }
+.block-row-header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
+.block-body {
+	flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 40px;
+	cursor: pointer; border-radius: var(--radius);
+}
+.block-body:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.block-icon {
+	display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px;
+	border-radius: var(--radius); background: var(--color-surface-raised);
+	box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-text-secondary);
+}
+.block-row.active .block-icon { color: var(--color-accent); }
+.block-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.block-type { font-size: var(--text-xs); font-weight: 500; color: var(--color-text-secondary); letter-spacing: var(--tracking-snug); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.block-text .block-type:only-child { font-size: var(--text-base); color: var(--color-text); }
+.block-title { min-width: 0; color: var(--color-text); font-size: var(--text-base); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.block-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.block-meta:empty { display: none; }
+.block-anchor { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-muted); max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.callout-badge { font-size: var(--text-2xs); font-weight: 500; background: var(--color-accent-subtle); color: var(--color-accent); border-radius: var(--radius-sm); padding: 2px 8px; }
+.callout-badge.alert { background: var(--color-danger-subtle); color: var(--color-danger); }
+.hidden-badge { display: inline-grid; place-items: center; width: 22px; height: 22px; background: var(--color-warning-subtle); color: var(--color-warning); border-radius: var(--radius-sm); }
+
+/* Row actions: 32px targets, labelled with block name */
+.block-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.act {
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 32px; height: 32px; padding: 0; flex-shrink: 0;
+	border: 1px solid transparent; border-radius: var(--radius); background: none;
+	color: var(--color-text-secondary); cursor: pointer;
+	transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.act:hover:not(:disabled) { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text); box-shadow: var(--shadow-xs); }
+.act:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.act:disabled { opacity: .35; cursor: not-allowed; }
+.act.danger:hover:not(:disabled) { color: var(--color-danger); border-color: var(--color-danger-border); background: var(--color-danger-subtle); }
+.act-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--color-border); }
+
 /* Inline primary editor area */
 .block-inline-editor {
-	padding: 16px 16px 16px 36px; /* indent past drag handle area */
+	padding: 16px 16px 16px 56px; /* aligns with block text, past the type icon */
 	border-top: 1px solid var(--color-border);
 	background: var(--color-bg);
 }
-.insert-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 24px; background: none; border: none; cursor: pointer; color: var(--color-border); transition: color .15s; position: relative; }
-.insert-btn::before { content: ''; position: absolute; left: 2rem; right: 2rem; top: 50%; height: 1px; background: currentColor; }
-.insert-icon { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid currentColor; background: var(--color-bg); }
-.insert-btn:hover { color: var(--color-text); }
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px; text-align: center; color: var(--color-muted); background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: var(--radius-lg); }
+
+/* Edit conflict (K5): the draft stays in the editor below */
+.edit-conflict {
+	margin-bottom: 16px; padding: 12px 14px;
+	border: 1px solid var(--color-warning, #b7791f); border-radius: 8px;
+	background: var(--color-surface);
+}
+.edit-conflict p { margin: 4px 0 10px; }
+.edit-conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Insert-between control: quiet by default, legible on hover/focus */
+.insert-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 28px; padding: 0; background: none; border: none; cursor: pointer; color: transparent; transition: color var(--dur-fast) var(--ease); position: relative; }
+.insert-btn::before { content: ''; position: absolute; left: var(--space-8); right: var(--space-8); top: 50%; height: 1px; background: currentColor; }
+.insert-icon { position: relative; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--color-border); color: var(--color-muted); background: var(--color-bg); transition: inherit; }
+.insert-btn:hover, .insert-btn:focus-visible { color: var(--color-border-strong); outline: none; }
+.insert-btn:hover .insert-icon, .insert-btn:focus-visible .insert-icon { color: var(--color-text); border-color: var(--color-text); }
+.insert-btn:focus-visible .insert-icon { box-shadow: var(--focus-ring); }
 .add-block-row { display: flex; justify-content: center; padding-top: 12px; }
 
+@media (pointer: coarse) {
+	.act { width: 40px; height: 40px; }
+	.insert-btn { height: 40px; }
+	.insert-icon { width: 26px; height: 26px; }
+}
+
+@media (max-width: 640px) {
+	.main-col, .layout.panel-open .main-col { padding: 16px; }
+	.page-info h1 { font-size: var(--text-xl); }
+	.header-tools { width: 100%; }
+	.tool-btn { flex: 1 1 auto; justify-content: center; }
+	.block-row-header { flex-wrap: wrap; row-gap: 4px; padding: 8px; }
+	.block-body { flex-basis: 100%; }
+	.block-actions { width: 100%; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--color-border); }
+	.act-sep { margin-left: 4px; }
+	.block-inline-editor { padding: 12px; }
+	.page-settings-panel { padding: 16px; }
+	.settings-section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+	.settings-actions > :global(.btn) { flex: 1 1 auto; justify-content: center; }
+	.add-block-row > :global(.btn) { width: 100%; justify-content: center; }
+}
+
 /* ── Buttons ─────────────────────────────────────────────────────────────────── */
-
-
-
-
-
-
-
-.btn-ghost { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: none; border: none; border-radius: var(--radius-sm); font-size: var(--text-sm); cursor: pointer; color: var(--color-muted); }
+.btn-ghost { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: none; border: none; border-radius: var(--radius-sm); font-size: var(--text-sm); cursor: pointer; color: var(--color-text-secondary); }
 .btn-ghost:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); }
-.btn-ghost.sm { min-width: 24px; min-height: 24px; padding: 4px; }
-.btn-ghost.danger:hover { color: var(--color-danger); }
+.btn-ghost:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .btn-ghost:disabled { opacity: .4; cursor: not-allowed; }
+.panel-header .btn-ghost { width: 32px; height: 32px; padding: 0; justify-content: center; flex-shrink: 0; }
 
 /* ── Modal ──────────────────────────────────────────────────────────────────── */
 
 /* ── Picker ─────────────────────────────────────────────────────────────────── */
+.help-inline-row { margin: 0; padding: 4px 0; }
+.help-inline { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--text-sm); color: var(--color-text-secondary); text-decoration: underline; }
+.help-inline:hover { color: var(--color-text); }
 .picker-search {
 	position: sticky; top: calc(-1 * var(--space-5)); z-index: 1;
 	display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; margin-bottom: var(--space-5);

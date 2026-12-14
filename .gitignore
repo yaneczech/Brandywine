@@ -7,6 +7,14 @@ dist/
 .DS_Store
 *.log
 uploads/
+# …except the route that serves them (source code, not runtime data). Git
+# cannot re-include a file inside an excluded directory, so un-ignore just this
+# one directory and keep everything below it ignored apart from the handler.
+!/app/src/routes/uploads/
+/app/src/routes/uploads/*
+!/app/src/routes/uploads/[[]...path]/
+/app/src/routes/uploads/[[]...path]/*
+!/app/src/routes/uploads/[[]...path]/+server.ts
 *.sqlite
 .caddy/
 backups/

@@ -6,20 +6,30 @@ import { eq } from 'drizzle-orm';
 import { createReadStream, statSync } from 'fs';
 import { join, resolve } from 'path';
 import { env } from '$env/dynamic/private';
-import { can } from '$server/permissions';
-import { canEdit } from '$server/permissions';
+import { isMaintainer, resolveManualAccess } from '$server/manual-access';
+import { originalGrant } from '$server/original-downloads';
 
 const UPLOAD_DIR = env.UPLOAD_DIR ?? './uploads';
 
-export const GET: RequestHandler = async ({ params, locals }) => {
-	if (!locals.user) error(401, 'Unauthorized');
+/**
+ * Original file as an attachment. Maintainers always; members with the
+ * folder's download permission; anyone with manual access (including share
+ * links) only when the manual publishes the file for download.
+ */
+export const GET: RequestHandler = async ({ params, locals, cookies }) => {
+	const access = isMaintainer(locals.user)
+		? { allowed: true }
+		: await resolveManualAccess({ locals, cookies });
+	if (!locals.user && !access.allowed) error(401, 'Unauthorized');
 
 	const [asset] = await db.select().from(assets).where(eq(assets.id, params.id)).limit(1);
 	if (!asset) error(404, 'Asset not found');
 
-	const allowed = canEdit(locals.user.role) ||
-		await can(locals.user, 'download', 'folder', asset.folderId ?? '__root__');
-	if (!allowed) error(403, 'Forbidden');
+	const grant = await originalGrant(locals.user, {
+		assetId: asset.id, storagePath: asset.storagePath, mime: asset.mime,
+		folderId: asset.folderId, tags: asset.tags, current: true,
+	}, access.allowed);
+	if (!grant) error(403, 'Forbidden');
 
 	// Make sure storagePath does not escape UPLOAD_DIR
 	const resolvedUploadDir = resolve(UPLOAD_DIR);
@@ -42,6 +52,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			'Content-Type':        asset.mime,
 			'Content-Disposition': `attachment; filename="${safeFilename}"`,
 			'Content-Length':      String(stat!.size),
+			'Cache-Control':       'private, no-store',
+			'X-Content-Type-Options': 'nosniff',
 		}
 	});
 };

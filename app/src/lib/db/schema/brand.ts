@@ -81,6 +81,8 @@ export const brandSettings = pgTable('brand_settings', {
 	unitType:    text('unit_type').$type<UnitType>().notNull().default('px'),
 	// Locale rules
 	localeRules: jsonb('locale_rules').$type<LocaleRules>().notNull().default({}),
+	// Typofix per manual language (see $lib/typofix/shared TypofixSettings)
+	typofix: jsonb('typofix').$type<Record<string, unknown>>().notNull().default({}),
 	// Attribution
 	showAttribution: boolean('show_attribution').notNull().default(true),
 	customFooterText: text('custom_footer_text')

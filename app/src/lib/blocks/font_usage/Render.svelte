@@ -38,7 +38,7 @@
 {/if}
 
 <style>
-	.usage-font { font-size: var(--text-md); font-weight: 500; text-align: center !important; text-transform: none !important; letter-spacing: -.01em !important; color: var(--manual-ink) !important; }
+	.usage-font { font-size: var(--text-md); font-weight: 500; text-align: center !important; text-transform: none !important; letter-spacing: 0em !important; color: var(--manual-ink) !important; }
 	.usage-cell { text-align: center; }
 	.usage-yes { display: inline-grid; place-items: center; color: var(--manual-ink); }
 	.usage-no { color: var(--manual-muted); opacity: .5; }

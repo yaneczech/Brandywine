@@ -8,7 +8,7 @@ const DEFAULT_BRAND = {
 	systemName: 'Brandywine',
 	logoPath: null as string | null,
 	faviconPath: null as string | null,
-	primaryColor: '#4A1204',
+	primaryColor: '#92234A',
 	name: 'My Brand',
 	manualThemeMode: 'light',
 	manualBackgroundColor: '#FBFAF8',

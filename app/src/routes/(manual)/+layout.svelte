@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ensureContrast } from '$lib/ui/contrast';
+	import { ensureContrast, contrastRatio } from '$lib/ui/contrast';
 	import { pageNumbers } from '$lib/manual/numbering';
 	import type { LayoutData } from './$types';
 	import { page } from '$app/state';
@@ -47,7 +47,7 @@
 	const logoSrc = $derived(assetSrc(isDark && brand?.logoDarkPath ? brand.logoDarkPath : brand?.logoPath));
 	let failedLogoSrc = $state<string | null>(null);
 	const visibleLogoSrc = $derived(logoSrc && failedLogoSrc !== logoSrc ? logoSrc : null);
-	const manualAccentLight = $derived(brand?.manualAccentColor || brand?.primaryColor || '#4A1204');
+	const manualAccentLight = $derived(brand?.manualAccentColor || brand?.primaryColor || '#92234A');
 	const manualAccentDark  = $derived(brand?.manualAccentColorDark || manualAccentLight);
 	const themeDefaults = {
 		light: { paper: '#FBFAF8', surface: '#FFFFFF', ink: '#171717', muted: '#737373' },
@@ -59,11 +59,24 @@
 	const paperDark  = $derived(brand?.manualBackgroundColorDark || themeDefaults.dark.paper);
 	const uiAccentLight = $derived(ensureContrast(manualAccentLight, paperLight));
 	const uiAccentDark  = $derived(ensureContrast(manualAccentDark, paperDark));
+	// Accent as a colour field (cover ground): the raw brand accent, with type
+	// in whichever of the theme's own paper/ink reads best on it
+	const inkLight = $derived(brand?.manualTextColor || themeDefaults.light.ink);
+	const inkDark  = $derived(brand?.manualTextColorDark || themeDefaults.dark.ink);
+	function onGround(ground: string, paper: string, ink: string): string {
+		const best = (list: string[]) => list.reduce((a, b) => (contrastRatio(b, ground) > contrastRatio(a, ground) ? b : a));
+		const themed = best([paper, ink]);
+		return contrastRatio(themed, ground) >= 4.5 ? themed : best(['#FFFFFF', '#111111']);
+	}
+	const onGroundLight = $derived(onGround(manualAccentLight, paperLight, inkLight));
+	const onGroundDark  = $derived(onGround(manualAccentDark, paperDark, inkDark));
 	const manualShellStyle = $derived.by(() => {
 		const mode = isDark ? 'dark' : 'light';
 		const pairs = [
 			`--manual-brand:${isDark ? uiAccentDark : uiAccentLight}`,
 			`--manual-brand-dark:${uiAccentDark}`,
+			`--manual-ground:${isDark ? manualAccentDark : manualAccentLight}`,
+			`--manual-on-ground:${isDark ? onGroundDark : onGroundLight}`,
 			`--manual-radius:${radiusValue(brand?.manualBorderRadius)}px`,
 		];
 		const pick = (light: string | null | undefined, dark: string | null | undefined) =>
@@ -92,6 +105,11 @@
 	const pathname = $derived(page.url.pathname.replace(/\/$/, ''));
 	const currentPage = $derived(allPages.find(p => !p.isLanding && pageHref(p) === pathname) ?? null);
 	const currentPathLabel = $derived(pathname === '' ? landingTitle : currentPage?.title ?? brandName);
+	const hasNav = $derived(allPages.some(p => !p.isLanding));
+	const isHome = $derived(pathname === '');
+	const homeHasBlocks = $derived(((page.data as { blocks?: unknown[] | null }).blocks?.length ?? 0) > 0);
+	// Fresh manual: the home page is a cover, nothing to navigate yet
+	const isCover = $derived(isHome && !hasNav && !homeHasBlocks);
 	const editPageId = $derived(pathname === '' ? allPages.find(p => p.isLanding)?.id ?? null : currentPage?.id ?? null);
 
 	function childrenOf(parentId: string | null): NavPage[] {
@@ -141,6 +159,15 @@
 	$effect(() => {
 		void page.url.pathname;
 		mobileMenuOpen = false;
+	});
+
+	// Keyboard: opening the drawer moves focus into it; closing returns it to the toggle
+	let drawerWasOpen = false;
+	$effect(() => {
+		const open = mobileMenuOpen;
+		if (open === drawerWasOpen) return;
+		drawerWasOpen = open;
+		if (open) tick().then(() => (document.querySelector('#manual-sidebar .nav-item') as HTMLElement | null)?.focus());
 	});
 
 	// Lock background scroll while an overlay is open
@@ -267,7 +294,10 @@
 			const target = e.target as HTMLElement | null;
 			const typing = target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 			if (e.key === '/' && !typing && !searchOpen) { e.preventDefault(); openSearch(); }
-			if (e.key === 'Escape' && mobileMenuOpen) mobileMenuOpen = false;
+			if (e.key === 'Escape' && mobileMenuOpen) {
+				mobileMenuOpen = false;
+				(document.querySelector('.mobile-menu-btn') as HTMLElement | null)?.focus();
+			}
 		};
 		window.addEventListener('keydown', onKeydown);
 
@@ -350,17 +380,19 @@
 
 	<header class="topbar" class:scrolled>
 		<div class="topbar-inner">
-			<button
-				class="icon-btn mobile-menu-btn"
-				onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-				aria-label={t.menu}
-				aria-expanded={mobileMenuOpen}
-				aria-controls="manual-sidebar"
-			>
-				{#if mobileMenuOpen}<IconX size={18} stroke={1.8} />{:else}<IconMenu2 size={18} stroke={1.8} />{/if}
-			</button>
+			{#if hasNav}
+				<button
+					class="icon-btn mobile-menu-btn"
+					onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+					aria-label={t.menu}
+					aria-expanded={mobileMenuOpen}
+					aria-controls="manual-sidebar"
+				>
+					{#if mobileMenuOpen}<IconX size={18} stroke={1.8} />{:else}<IconMenu2 size={18} stroke={1.8} />{/if}
+				</button>
+			{/if}
 
-			<a href="/" class="wordmark" aria-label={brandName}>
+			<a href="/" class="wordmark" class:quiet={isCover} aria-label={brandName}>
 				{#if visibleLogoSrc}
 					<img
 						src={visibleLogoSrc}
@@ -407,45 +439,53 @@
 		</div>
 	</header>
 
-	<div class="content-area">
-		{#if mobileMenuOpen}
-			<button class="mobile-scrim" aria-label={t.close} tabindex="-1" onclick={() => (mobileMenuOpen = false)}></button>
+	<div class="content-area" class:no-sidebar={!hasNav} class:home-spread={isHome}>
+		{#if hasNav}
+			{#if mobileMenuOpen}
+				<button class="mobile-scrim" aria-label={t.close} tabindex="-1" onclick={() => (mobileMenuOpen = false)}></button>
+			{/if}
+
+			<aside class="sidebar" class:open={mobileMenuOpen} id="manual-sidebar">
+				<nav class="sidebar-nav" aria-label={brandName}>
+					<a href="/" class="nav-item root-item" class:active={pathname === ''} aria-current={pathname === '' ? 'page' : undefined}>
+						<span>{landingTitle}</span>
+					</a>
+					<ul class="nav-list">
+						{@render navTree(null, 0)}
+					</ul>
+				</nav>
+			</aside>
 		{/if}
 
-		<aside class="sidebar" class:open={mobileMenuOpen} id="manual-sidebar">
-			<nav class="sidebar-nav" aria-label={brandName}>
-				<a href="/" class="nav-item root-item" class:active={pathname === ''} aria-current={pathname === '' ? 'page' : undefined}>
-					<span>{landingTitle}</span>
-				</a>
-				<ul class="nav-list">
-					{@render navTree(null, 0)}
-				</ul>
-			</nav>
-		</aside>
-
-		<main class="page-main" id="manual-content" tabindex="-1">
+		<main class="page-main" id="manual-content" tabindex="-1" lang={brand?.defaultLanguage ?? manualLanguage}>
 			{@render children()}
 		</main>
 	</div>
 
 	<footer class="footer">
-		<div class="ai-tools" aria-label={t.forAi}>
-			<span class="ai-tools-label"><IconSparkles size={15} stroke={1.8} /> {t.forAi}</span>
-			<a class="ai-tool" href="/api/manual/export.md?download" download>
-				<strong>{t.aiExport}</strong><small>{t.aiExportHint}</small>
-			</a>
-			<button class="ai-tool" onclick={copyMcpUrl}>
-				<strong>
-					{#if mcpCopied}<IconCheck size={14} stroke={2.4} /> {t.urlCopied}{:else}<IconPlugConnected size={14} stroke={1.9} /> {t.mcpConnect}{/if}
-				</strong>
-				<small>{t.mcpHint}</small>
-			</button>
-		</div>
 		<div class="footer-inner">
 			<div class="footer-left">
-				<strong>{brandName}</strong>
-				<span>{brand?.customFooterText ?? m.manual_hero_desc_fallback({}, { locale: manualLanguage })}</span>
+				{#if !isCover}<strong>{brandName}</strong>{/if}
+				{#if brand?.customFooterText}<span>{brand.customFooterText}</span>{/if}
 			</div>
+			<details class="ai-tools">
+				<summary class="ai-tools-summary">
+					<IconSparkles size={15} stroke={1.8} /><span>{t.forAi}</span>
+					<IconChevronRight size={14} stroke={2} class="ai-tools-chevron" />
+				</summary>
+				<div class="ai-tools-panel">
+					<a class="ai-tool" href="/api/manual/export.md?download" download>
+						<strong>{t.aiExport}</strong><small>{t.aiExportHint}</small>
+					</a>
+					<button class="ai-tool" onclick={copyMcpUrl}>
+						<strong>
+							{#if mcpCopied}<IconCheck size={14} stroke={2.4} /> {t.urlCopied}{:else}<IconPlugConnected size={14} stroke={1.9} /> {t.mcpConnect}{/if}
+						</strong>
+						<small>{t.mcpHint}</small>
+					</button>
+					<span class="visually-hidden" role="status">{mcpCopied ? t.urlCopied : ''}</span>
+				</div>
+			</details>
 			{#if brand?.showAttribution !== false}
 				<div class="footer-right">
 					{m.manual_made_with({}, { locale: manualLanguage })} <a href="https://github.com/yaneczech/Brandywine" target="_blank" rel="noopener" class="attr-link">Brandywine</a>
@@ -585,12 +625,12 @@
 		--manual-label-size: .6875rem;
 			--manual-label-tracking: .08em;
 			--manual-display-weight: 500;
-			--manual-heading-tracking: -.028em;
+			--manual-heading-tracking: 0em;
 			--manual-body-leading: 1.6;
 		--manual-info: #2563eb;
-		--manual-success: #16a34a;
+		--manual-success: #13733B;
 		--manual-warning: #d97706;
-		--manual-danger: #dc2626;
+		--manual-danger: #B42318;
 		--manual-shadow-sm: 0 1px 2px rgba(0,0,0,.04), 0 1px 1px rgba(0,0,0,.03);
 		--manual-shadow-lg: 0 24px 64px -12px rgba(0,0,0,.22), 0 4px 12px rgba(0,0,0,.06);
 		--manual-ease: cubic-bezier(.2, .7, .2, 1);
@@ -627,13 +667,13 @@
 	}
 	.manual-shell.typography-editorial {
 		--manual-display-weight: 400;
-		--manual-heading-tracking: -.04em;
+		--manual-heading-tracking: 0em;
 		--manual-body-leading: 1.7;
 		--manual-label-tracking: .1em;
 	}
 	.manual-shell.typography-technical {
 		--manual-display-weight: 600;
-		--manual-heading-tracking: -.012em;
+		--manual-heading-tracking: 0em;
 		--manual-body-leading: 1.52;
 		--manual-label-tracking: .06em;
 		--manual-section-gap: 56px;
@@ -748,7 +788,7 @@
 	.brand-name {
 		font-size: var(--text-md);
 		font-weight: 600;
-		letter-spacing: -.01em;
+		letter-spacing: 0em;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1015,34 +1055,71 @@
 	}
 
 	/* ── Footer ─────────────────────────────────────────────────────────────── */
+	/* Home is a spread, not a page in the binder: full measure, no sidebar */
+	.content-area.no-sidebar { display: block; padding: 0; }
+	@media (min-width: 901px) {
+		.content-area.home-spread { display: block; padding: 0; --manual-gutter: 0px; }
+		.content-area.home-spread .sidebar { display: none; }
+	}
+
+	.wordmark.quiet .brand-name {
+		position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+	}
+	.visually-hidden {
+		position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+	}
+
+	/* ── Footer — a colophon: one fine rule, one line ──────────────────────── */
 	.footer {
 		border-top: 1px solid var(--manual-border);
-		padding: 28px var(--manual-page-pad) max(28px, env(safe-area-inset-bottom));
+		padding: 20px var(--manual-page-pad) max(20px, env(safe-area-inset-bottom));
 		color: var(--manual-muted);
 		font-size: var(--text-sm);
 	}
-	.ai-tools {
+	.footer-inner {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: stretch;
-		gap: 8px;
-		margin-bottom: 24px;
-		padding-bottom: 24px;
-		border-bottom: 1px solid var(--manual-border);
+		align-items: flex-start;
+		gap: 12px 32px;
 	}
-	.ai-tools-label {
+	.footer-left { display: flex; flex-direction: column; gap: 3px; margin-right: auto; min-width: 0; padding-top: 8px; }
+	.footer-left:empty { display: none; }
+	.footer-left strong { color: var(--manual-ink); font-weight: 600; }
+	.footer-right { padding-top: 8px; }
+	.attr-link { color: var(--manual-ink); text-underline-offset: 3px; }
+	.ai-tools { min-width: 0; }
+	.ai-tools-summary {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-		margin-right: 8px;
-		color: var(--manual-ink);
+		min-height: 36px;
+		padding: 0 4px;
+		color: var(--manual-muted);
 		font-weight: 500;
+		list-style: none;
+		cursor: pointer;
+		border-radius: var(--manual-control-radius);
+		transition: color .15s ease;
+	}
+	.ai-tools-summary::-webkit-details-marker { display: none; }
+	.ai-tools-summary:hover, .ai-tools[open] .ai-tools-summary { color: var(--manual-ink); }
+	.ai-tools-summary :global(.ai-tools-chevron) { transition: transform .18s var(--manual-ease); }
+	.ai-tools[open] .ai-tools-summary :global(.ai-tools-chevron) { transform: rotate(90deg); }
+	.ai-tools-panel {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px 32px;
+		margin-top: 8px;
+		padding: 16px 0 4px;
+		border-top: 1px solid var(--manual-border);
 	}
 	.ai-tool {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		padding: 0 24px 0 0;
+		max-width: 34ch;
+		min-height: 44px;
+		padding: 0;
 		border: 0;
 		background: none;
 		color: var(--manual-ink);
@@ -1051,20 +1128,15 @@
 		text-decoration: none;
 		cursor: pointer;
 	}
-	.ai-tool strong { text-decoration: underline; text-decoration-color: var(--manual-border-strong); text-underline-offset: 3px; transition: text-decoration-color .15s ease; }
-	.ai-tool:hover strong { text-decoration-color: currentColor; }
-	.ai-tool strong { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: 500; }
-	.ai-tool small { color: var(--manual-muted); font-size: var(--text-xs); }
-	.footer-inner {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 20px;
+	.ai-tool strong {
+		display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: 500;
+		text-decoration: underline; text-decoration-color: var(--manual-border-strong); text-underline-offset: 3px;
+		transition: text-decoration-color .15s ease;
 	}
-	.footer-left { display: flex; flex-direction: column; gap: 3px; }
-	.footer-left strong { color: var(--manual-ink); font-weight: 600; }
-	.attr-link { color: var(--manual-ink); text-underline-offset: 3px; }
+	.ai-tool:hover strong { text-decoration-color: currentColor; }
+	.ai-tool small { color: var(--manual-muted); font-size: var(--text-xs); }
 	.mobile-scrim { display: none; }
+	.content-area.home-spread .page-main { padding-bottom: 0; }
 
 	@keyframes fade-in { from { opacity: 0; } }
 	@keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
@@ -1118,14 +1190,29 @@
 			animation: fade-in .2s ease;
 		}
 		.page-main { padding: 0 0 72px; }
-		.footer-inner { align-items: flex-start; flex-direction: column; }
-		.ai-tools { flex-direction: column; }
-		.ai-tools-label { margin: 0 0 2px; }
+		.footer-inner { flex-direction: column; gap: 4px; }
+		.ai-tools { width: 100%; }
+		.ai-tools-panel { flex-direction: column; }
 		.search-overlay { padding-top: 12px; }
 		.search-footer { display: none; }
 	}
 	@media (max-width: 420px) {
 		.brand-name { max-width: 46vw; }
+	}
+	/* Fingers, not cursors: 44px targets wherever the pointer is coarse */
+	@media (pointer: coarse) {
+		.icon-btn, .search-trigger, .pill-link, .ai-tools-summary { min-height: 44px; }
+		.icon-btn { width: 44px; height: 44px; }
+		.nav-item { min-height: 44px; }
+		.nav-toggle { width: 44px; height: 44px; right: 0; }
+		.search-esc { height: 32px; padding: 0 12px; }
+		.search-result-item { min-height: 48px; }
+	}
+	@media (pointer: coarse) and (max-width: 1100px) {
+		.search-trigger { width: 44px; height: 44px; }
+	}
+	@media (pointer: coarse) and (max-width: 900px) {
+		.edit-link { width: 44px; height: 44px; }
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.manual-shell :global(*), .manual-shell :global(*::before), .manual-shell :global(*::after) {

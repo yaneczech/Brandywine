@@ -79,7 +79,7 @@ export function actionEmail({ title, body, action, footer, link, textIntro }: {
 <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#171717">
   <p style="font-size:1.125rem;font-weight:600;margin:0 0 8px">${escapeHtml(title)}</p>
   <p style="color:#737373;margin:0 0 24px">${escapeHtml(body)}</p>
-  <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;background:#4A1204;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(action)}</a>
+  <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;background:#92234A;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">${escapeHtml(action)}</a>
   <p style="font-size:.8125rem;color:#a3a3a3;margin:24px 0 0">${escapeHtml(footer)}</p>
 </div>`;
 	return { text, html };

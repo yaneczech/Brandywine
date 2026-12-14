@@ -14,19 +14,21 @@
 		if (h < 17) return m.dash_greeting_afternoon();
 		return m.dash_greeting_evening();
 	})());
+	const firstName = $derived(data.user?.name?.trim().split(/\s+/)[0] ?? '');
+	const brandName = $derived(data.brand?.name?.trim() || 'Brandywine');
 
 	type Card = {
 		href: string; title: string; description: string;
-		count: number | null; unit: string | null;
+		count: number; unit: string | null;
 		icon: IconComponent;
 	};
 
+	// Unit is omitted where it would only repeat the title (Colors, Users).
 	const sections: Card[] = $derived([
-		{ href: '/admin/manual',     title: m.admin_manual(),      description: m.dash_manual_desc(),     count: data.stats.pages,  unit: m.dash_stat_pages(),                   icon: IconBook },
-		{ href: '/admin/colors',     title: m.admin_colors(),      description: m.dash_colors_desc(),     count: data.stats.colors, unit: m.admin_colors().toLowerCase(),        icon: IconPalette },
-		{ href: '/admin/typography', title: m.admin_typography(),  description: m.dash_typography_desc(), count: data.stats.fonts,  unit: m.dash_stat_fonts().toLowerCase(),     icon: IconTypography },
-		{ href: '/admin/assets',     title: m.admin_assets(),      description: m.dash_assets_desc(),     count: data.stats.assets, unit: m.dash_stat_files(),                   icon: IconFolder },
-		{ href: '/admin/users',      title: m.dash_users_title(),  description: m.dash_users_desc(),      count: data.stats.users,  unit: m.dash_stat_members().toLowerCase(),   icon: IconUsers },
+		{ href: '/admin/colors',     title: m.admin_colors(),      description: m.dash_colors_desc(),     count: data.stats.colors, unit: null,                                icon: IconPalette },
+		{ href: '/admin/typography', title: m.admin_typography(),  description: m.dash_typography_desc(), count: data.stats.fonts,  unit: m.dash_stat_fonts().toLowerCase(),   icon: IconTypography },
+		{ href: '/admin/assets',     title: m.admin_assets(),      description: m.dash_assets_desc(),     count: data.stats.assets, unit: m.dash_stat_files(),                 icon: IconFolder },
+		{ href: '/admin/users',      title: m.dash_users_title(),  description: m.dash_users_desc(),      count: data.stats.users,  unit: null,                                icon: IconUsers },
 	].filter(section => section.href !== '/admin/users' || data.user?.role === 'admin'));
 </script>
 
@@ -34,44 +36,69 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <div class="page ap">
-	<!-- Topbar -->
-	<div class="ap-topbar">
+	<header class="ap-topbar dash-head">
 		<div>
-			<h1 class="ap-title">{greeting}{data.user?.name ? `, ${data.user.name.split(' ')[0]}` : ''}.</h1>
+			<h1 class="ap-title">{greeting}{firstName ? `, ${firstName}` : ''}.</h1>
 			<p class="ap-sub">{m.dash_sub()}</p>
 		</div>
-	</div>
+	</header>
 
 	{#if data.showOnboarding}
 		<a class="onboarding" href="/admin/welcome">
-			<span>{m.dash_finish_setup()}</span>
-			<strong>{m.dash_finish_setup_action()} <IconArrowUpRight size={15} stroke={1.5} /></strong>
+			<span class="onboarding-text">{m.dash_finish_setup()}</span>
+			<span class="onboarding-action">
+				{m.dash_finish_setup_action()}
+				<IconArrowUpRight size={15} stroke={1.5} />
+			</span>
 		</a>
 	{/if}
 
-	<!-- Section index -->
-	<div class="sections-grid">
-		{#each sections as s, i (s.href)}
-			<a href={s.href} class="section-card">
-				<div class="card-header">
-					<span class="card-index">{String(i + 1).padStart(2, '0')}</span>
-					<span class="card-arrow"><IconArrowUpRight size={16} stroke={1.5} /></span>
-				</div>
+	<!-- Lead: the manual is the primary artefact -->
+	<section class="lead" aria-labelledby="lead-title">
+		<a href="/admin/manual" class="lead-main">
+			<span class="lead-eyebrow">
+				<IconBook size={14} stroke={1.5} />
+				{m.admin_manual()}
+			</span>
+			<h2 id="lead-title" class="lead-title">{brandName}</h2>
+			<p class="lead-desc">{m.dash_manual_desc()}</p>
+		</a>
+		<div class="lead-side">
+			<div class="lead-count">
+				<span class="lead-num">{data.stats.pages}</span>
+				<span class="lead-unit">{m.dash_stat_pages()}</span>
+			</div>
+			<div class="lead-actions">
+				<a href="/admin/manual" class="lead-btn lead-btn--primary">
+					{m.admin_manual()}
+					<IconArrowUpRight size={15} stroke={1.5} />
+				</a>
+				<a href="/" target="_blank" rel="noreferrer" class="lead-btn">
+					{m.brand_open_manual()}
+					<IconArrowUpRight size={15} stroke={1.5} />
+				</a>
+			</div>
+		</div>
+	</section>
 
-				{#if s.count !== null}
-					<div class="card-count">
+	<ul class="sections" style:--cols={sections.length}>
+		{#each sections as s (s.href)}
+			<li class="section-cell">
+				<a href={s.href} class="section-card">
+					<span class="card-icon" aria-hidden="true"><s.icon size={18} stroke={1.5} /></span>
+					<span class="card-titles">
+						<span class="card-title">{s.title}</span>
+						<span class="card-desc">{s.description}</span>
+					</span>
+					<span class="card-count">
 						<span class="card-num">{s.count}</span>
-						<span class="card-unit">{s.unit}</span>
-					</div>
-				{/if}
-
-				<div class="card-titles">
-					<span class="card-title"><s.icon size={16} stroke={1.5} />{s.title}</span>
-					<p class="card-desc">{s.description}</p>
-				</div>
-			</a>
+						{#if s.unit}<span class="card-unit">{s.unit}</span>{/if}
+					</span>
+					<span class="card-arrow" aria-hidden="true"><IconArrowUpRight size={16} stroke={1.5} /></span>
+				</a>
+			</li>
 		{/each}
-	</div>
+	</ul>
 
 	<footer class="dash-meta">
 		<span>Brandywine</span>
@@ -82,88 +109,225 @@
 
 <style>
 	.page {
-		min-height: 100vh;
 		display: flex;
 		flex-direction: column;
+		min-height: 100%;
 	}
 
-	/* ── Section index — hairline grid ───────────────────────────────────── */
-	.sections-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-		border-top: 1px solid var(--color-border-strong);
-		/* hairline grid: every cell draws its own right + bottom rule; the
-		   rightmost column's rule is clipped so the index reads open-edged */
-		clip-path: inset(0 1px 0 0);
-	}
-
-	.section-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-6);
-		padding: var(--space-5) var(--space-6) var(--space-8) var(--space-6);
-		border-right: 1px solid var(--color-border);
-		border-bottom: 1px solid var(--color-border);
-		transition: background var(--dur) var(--ease);
-	}
-	.section-card:hover { background: var(--color-surface); }
-	.section-card:hover .card-arrow { color: var(--color-text); transform: translate(2px, -2px); }
-
-	.card-header {
+	/* ── Onboarding ──────────────────────────────────────────────────────── */
+	.onboarding {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-	}
-	.card-index {
-		font-family: var(--font-mono);
-		font-size: var(--text-2xs);
-		color: var(--color-muted);
-		letter-spacing: var(--tracking-eyebrow);
-	}
-	.card-arrow {
-		display: flex;
-		color: var(--color-placeholder);
-		transition: color var(--dur) var(--ease), transform var(--dur) var(--ease);
-	}
-
-	.card-count {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-		padding-top: var(--space-4);
-	}
-	.card-num {
-		font-size: var(--text-5xl);
-		font-weight: 400;
-		letter-spacing: var(--tracking-display);
-		line-height: 0.9;
-		font-variant-numeric: tabular-nums;
-		color: var(--color-text);
-	}
-	.card-unit {
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-4);
+		min-height: var(--touch-target);
+		margin-bottom: clamp(var(--space-5), 3vw, var(--space-8));
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-left: 2px solid var(--color-accent);
+		border-radius: 0 var(--radius) var(--radius) 0;
+		background: var(--color-surface);
 		font-size: var(--text-sm);
-		color: var(--color-muted);
+		color: var(--color-text);
+		transition: border-color var(--dur-fast) var(--ease);
+	}
+	.onboarding:hover { border-color: var(--color-border-strong); border-left-color: var(--color-accent); }
+	.onboarding-text { min-width: 0; }
+	.onboarding-action {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-weight: var(--weight-medium);
+		color: var(--color-accent);
+		white-space: nowrap;
 	}
 
-	.card-titles {
+	/* ── Lead row ────────────────────────────────────────────────────────── */
+	.lead {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: end;
+		gap: var(--space-6) clamp(var(--space-6), 4vw, var(--space-12, 3rem));
+		padding: clamp(var(--space-5), 3vw, var(--space-8)) clamp(var(--space-5), 3vw, var(--space-8));
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+		background: var(--color-surface);
+		overflow: hidden;
+	}
+	.lead::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: 2px;
+		background: var(--color-accent);
+	}
+	.lead-main {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: var(--space-2);
+		min-width: 0;
+		color: var(--color-text);
 	}
-	.card-title {
+	.lead-main:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 4px; border-radius: var(--radius); }
+	.lead-eyebrow {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-size: var(--text-md);
-		font-weight: 500;
-		letter-spacing: var(--tracking-snug);
-		color: var(--color-text);
+		font-size: var(--text-2xs);
+		font-weight: var(--weight-medium);
+		letter-spacing: var(--tracking-eyebrow);
+		text-transform: uppercase;
+		color: var(--color-accent);
 	}
-	.card-title :global(svg) { color: var(--color-muted); }
+	.lead-title {
+		margin: 0;
+		font-size: clamp(var(--text-3xl), 1.4rem + 2vw, var(--text-5xl));
+		font-weight: var(--weight-regular);
+		letter-spacing: var(--tracking-display);
+		line-height: 1;
+		overflow-wrap: anywhere;
+	}
+	.lead-main:hover .lead-title { color: var(--color-accent); }
+	.lead-desc {
+		max-width: 52ch;
+		font-size: var(--text-sm);
+		line-height: var(--leading-snug);
+		color: var(--color-muted);
+	}
+	.lead-side {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--space-4);
+	}
+	.lead-count {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	.lead-num {
+		font-size: clamp(var(--text-4xl), 1.6rem + 1.6vw, var(--text-5xl));
+		letter-spacing: var(--tracking-display);
+		line-height: 0.9;
+		font-variant-numeric: tabular-nums;
+	}
+	.lead-unit { font-size: var(--text-sm); color: var(--color-muted); }
+	.lead-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		justify-content: flex-end;
+	}
+	.lead-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-height: var(--touch-target);
+		padding: 0 var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		color: var(--color-text);
+		white-space: nowrap;
+		transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+	}
+	.lead-btn:hover { border-color: var(--color-border-strong); background: var(--color-surface-raised); }
+	.lead-btn--primary {
+		border-color: var(--color-accent);
+		color: var(--color-accent);
+	}
+	.lead-btn--primary:hover { border-color: var(--color-accent); }
+	.lead-btn:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+
+	/* ── Sections — hairline grid, always fills its rows ─────────────────── */
+	/* 1px gap over a border-coloured background draws the rules; columns
+	   match the actual section count, so there are never empty cells. */
+	.sections {
+		list-style: none;
+		display: grid;
+		grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+		gap: 1px;
+		margin: 0;
+		padding: 0;
+		border: 1px solid var(--color-border);
+		border-top: 0;
+		border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+		background: var(--color-border);
+		overflow: hidden;
+	}
+	.section-cell { display: flex; background: var(--color-surface); }
+
+	.section-card {
+		flex: 1;
+		display: grid;
+		grid-template-columns: auto 1fr;
+		grid-template-areas:
+			'icon  arrow'
+			'count count'
+			'text  text';
+		align-content: start;
+		gap: var(--space-4) var(--space-3);
+		padding: var(--space-5) clamp(var(--space-4), 2vw, var(--space-6));
+		color: var(--color-text);
+		transition: background var(--dur) var(--ease);
+		-webkit-tap-highlight-color: transparent;
+	}
+	.section-card:hover { background: var(--color-surface-raised); }
+	.section-card:active { background: var(--color-surface-sunken); }
+	.section-card:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: -2px; }
+
+	.card-icon {
+		grid-area: icon;
+		display: flex;
+		color: var(--color-muted);
+		transition: color var(--dur-fast) var(--ease);
+	}
+	.card-arrow {
+		grid-area: arrow;
+		justify-self: end;
+		display: flex;
+		color: var(--color-muted);
+		transition: color var(--dur) var(--ease), transform var(--dur) var(--ease);
+	}
+	.section-card:hover .card-icon,
+	.section-card:hover .card-arrow,
+	.section-card:focus-visible .card-arrow { color: var(--color-accent); }
+	.section-card:hover .card-arrow,
+	.section-card:focus-visible .card-arrow { transform: translate(2px, -2px); }
+
+	.card-count {
+		grid-area: count;
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	.card-num {
+		font-size: var(--text-4xl);
+		letter-spacing: var(--tracking-display);
+		line-height: 0.9;
+		font-variant-numeric: tabular-nums;
+	}
+	.card-unit { font-size: var(--text-sm); color: var(--color-muted); }
+
+	.card-titles {
+		grid-area: text;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.card-title {
+		font-size: var(--text-md);
+		font-weight: var(--weight-medium);
+		letter-spacing: var(--tracking-snug);
+	}
 	.card-desc {
 		font-size: var(--text-sm);
-		color: var(--color-muted);
 		line-height: var(--leading-snug);
+		color: var(--color-muted);
 	}
 
 	/* ── Meta ────────────────────────────────────────────────────────────── */
@@ -175,16 +339,56 @@
 		font-size: var(--text-xs);
 		color: var(--color-muted);
 	}
-	.dash-meta-sep { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.5; }
+	.dash-meta-sep {
+		width: 3px;
+		height: 3px;
+		border-radius: 50%;
+		background: currentColor;
+		opacity: 0.5;
+	}
 
-	@media (max-width: 700px) {
-		.section-card { gap: var(--space-5); padding: var(--space-5) var(--space-4) var(--space-6); }
-		.card-num { font-size: var(--text-4xl); }
+	/* Tablet: 4 → 2×2, 3 stays 3 across */
+	@media (max-width: 960px) {
+		.sections { grid-template-columns: repeat(min(var(--cols, 4), 2), minmax(0, 1fr)); }
+		.sections:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	}
-	.onboarding {
-		display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
-		margin-bottom: var(--space-8); padding: var(--space-4) 0 var(--space-4) var(--space-4);
-		border-left: 1px solid var(--color-accent); color: var(--color-text); text-decoration: none; font-size: var(--text-sm);
+
+	/* Phone: lead stacks, sections become compact horizontal rows */
+	@media (max-width: 640px) {
+		.lead {
+			grid-template-columns: 1fr;
+			align-items: start;
+			border-radius: var(--radius) var(--radius) 0 0;
+		}
+		.lead-side {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			flex-wrap: wrap;
+		}
+		.lead-num { font-size: var(--text-3xl); }
+		.lead-actions { justify-content: flex-start; }
+
+		.sections,
+		.sections:has(> :nth-child(3):last-child) {
+			grid-template-columns: 1fr;
+			border-radius: 0 0 var(--radius) var(--radius);
+		}
+		.section-card {
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
+			grid-template-areas: 'icon text count arrow';
+			align-items: center;
+			gap: var(--space-3);
+			padding: var(--space-3) var(--space-4);
+			min-height: var(--touch-target);
+		}
+		.card-desc { display: none; }
+		.card-num { font-size: var(--text-lg); line-height: 1; }
+		.card-unit { font-size: var(--text-xs); }
 	}
-	.onboarding strong { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-accent); font-weight: 500; }
+
+	@media (prefers-reduced-motion: reduce) {
+		.section-card:hover .card-arrow,
+		.section-card:focus-visible .card-arrow { transform: none; }
+	}
 </style>

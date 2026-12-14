@@ -13,6 +13,7 @@
 	} from '$lib/utils/colors';
 	import { invalidateAll } from '$app/navigation';
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { SvelteMap } from 'svelte/reactivity';
 	import {
 		IconPlus, IconDownload, IconChevronDown, IconPencil,
@@ -44,7 +45,7 @@
 	type ProductionRef = { type: ProductionRefType; label: string; value: string };
 	let colorForm = $state({
 		name: '',
-		hex: '#4A1204',
+		hex: '#92234A',
 		paletteId: '',
 		productionRefs: [] as ProductionRef[]
 	});
@@ -99,7 +100,7 @@
 		angle: 135,
 		paletteId: '',
 		stops: [
-			{ color: '#4A1204', position: 0 },
+			{ color: '#92234A', position: 0 },
 			{ color: '#e74c3c', position: 100 }
 		] as GradientStop[]
 	});
@@ -133,6 +134,7 @@
 		reordered.splice(toIdx, 0, moved);
 
 		// Optimistic update — replace only the affected group rows in colorRows
+		const previousRows = colorRows;
 		const newColorRows = colorRows.filter(r => (r.color.paletteId ?? null) !== paletteId);
 		const withOrder = reordered.map((r, i) => ({ ...r, color: { ...r.color, order: i } }));
 		colorRows = [
@@ -142,17 +144,34 @@
 
 		dragId = null; dragOver = null;
 
-		// Persist
-		await Promise.all(
-			withOrder.map((r, i) =>
-				fetch(`/api/colors/${r.color.id}`, {
-					method: 'PATCH',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ order: i })
-				})
-			)
-		);
+		// Persist the whole group at once (K5): the server applies all or nothing
+		// and rejects the move if the order changed elsewhere meanwhile.
+		try {
+			const res = await fetch('/api/colors/reorder', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ids: reordered.map(r => r.color.id), expected: groupRows.map(r => r.color.id) })
+			});
+			if (res.ok) return;
+			const body = await res.json().catch(() => ({}));
+			toast.error(body?.code === 'order_conflict' || body?.code === 'set_conflict' ? reorderText.conflict() : reorderText.failed());
+		} catch {
+			toast.error(reorderText.failed());
+		}
+		// Nothing was saved: show the stored order again
+		colorRows = previousRows;
+		await invalidateAll();
 	}
+
+	// Inline en/cs strings for the reorder feedback
+	const reorderText = {
+		conflict: () => getLocale() === 'cs'
+			? 'Pořadí barev mezitím změnil někdo jiný. Načetli jsme uložené pořadí, zkuste přesun znovu.'
+			: 'Someone else changed the colour order meanwhile. The saved order was reloaded; try the move again.',
+		failed: () => getLocale() === 'cs'
+			? 'Nové pořadí se nepodařilo uložit. Zůstává původní pořadí.'
+			: 'The new order could not be saved. The previous order is kept.'
+	};
 
 	// ── Derived ────────────────────────────────────────────────────────────────
 	const visibleColors = $derived(
@@ -276,7 +295,7 @@
 
 	function openAddColor() {
 		editingColor = null;
-		colorForm = { name: '', hex: '#4A1204', paletteId: activePaletteId ?? '', productionRefs: [] };
+		colorForm = { name: '', hex: '#92234A', paletteId: activePaletteId ?? '', productionRefs: [] };
 		colorInputMode = 'hex';
 		syncEditFromHex(colorForm.hex);
 		error = '';
@@ -356,7 +375,7 @@
 	// ── Gradients ──────────────────────────────────────────────────────────────
 	function openAddGradient() {
 		editingGradient = null;
-		gradientForm = { name: '', type: 'linear', angle: 135, paletteId: activePaletteId ?? '', stops: [{ color: '#4A1204', position: 0 }, { color: '#e74c3c', position: 100 }] };
+		gradientForm = { name: '', type: 'linear', angle: 135, paletteId: activePaletteId ?? '', stops: [{ color: '#92234A', position: 0 }, { color: '#e74c3c', position: 100 }] };
 		error = '';
 		showGradientModal = true;
 	}
@@ -472,12 +491,13 @@
 	<div class="topbar">
 		<div class="topbar-left">
 			<h1 class="page-title">{m.colors_title()}</h1>
+			<a class="admin-help-link" href="/admin/help/colors" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k barvám a kontrastu (nová záložka)' : 'Color and contrast guide (new tab)'}</a>
 			<p class="page-sub">{m.colors_summary({ colors: String(colorRows.length), gradients: String(gradients.length), palettes: String(palettes.length) })}</p>
 		</div>
 		<div class="topbar-actions">
 			<Menu label={m.colors_export()} width={220}>
 				{#snippet trigger(props)}
-					<button class="action-btn" {...props}>
+					<button class="action-btn" aria-label={m.colors_export()} {...props}>
 						<IconDownload size={15} stroke={1.5} />
 						<span class="btn-label">{m.colors_export()}</span>
 						<IconChevronDown size={13} stroke={1.5} />
@@ -498,7 +518,7 @@
 					</button>
 				{/snippet}
 			</Menu>
-			<button class="action-btn" onclick={openNewPalette}>
+			<button class="action-btn" onclick={openNewPalette} aria-label={m.colors_add_group()} title={m.colors_add_group()}>
 				<IconPlus size={13} stroke={2} />
 				<span class="btn-label">{m.colors_add_group()}</span>
 			</button>
@@ -571,6 +591,7 @@
 										disabled={gi === 0}
 										onclick={() => movePalette(group.paletteId!, -1)}
 										title={m.editor_move_up()}
+										aria-label={m.editor_move_up()}
 									>
 										<IconArrowUp size={11} stroke={2} />
 									</button>
@@ -579,6 +600,7 @@
 										disabled={gi === groupedColors.length - 1 || groupedColors[gi + 1].paletteId === null}
 										onclick={() => movePalette(group.paletteId!, 1)}
 										title={m.editor_move_down()}
+										aria-label={m.editor_move_down()}
 									>
 										<IconArrowDown size={11} stroke={2} />
 									</button>
@@ -586,6 +608,7 @@
 										class="palette-order-btn"
 										onclick={() => openEditPalette(group.paletteId!, group.paletteName!)}
 										title={m.colors_rename_group()}
+										aria-label={m.colors_rename_group()}
 									>
 										<IconPencil size={11} stroke={2} />
 									</button>
@@ -622,10 +645,10 @@
 									</div>
 									<div class="swatch" style="background:{c.hex}">
 										<div class="swatch-overlay">
-											<button class="swatch-btn" onclick={() => openEditColor(row)} title={m.common_edit()}>
+											<button class="swatch-btn" onclick={() => openEditColor(row)} title={m.common_edit()} aria-label="{m.common_edit()}: {c.name}">
 												<IconPencil size={13} stroke={1.75} />
 											</button>
-											<button class="swatch-btn swatch-btn-del" onclick={() => deleteColor(c.id)} title={m.common_delete()}>
+											<button class="swatch-btn swatch-btn-del" onclick={() => deleteColor(c.id)} title={m.common_delete()} aria-label="{m.common_delete()}: {c.name}">
 												<IconX size={13} stroke={2} />
 											</button>
 										</div>
@@ -713,10 +736,10 @@
 								<!-- Swatch -->
 								<div class="swatch" style="background:{c.hex}">
 									<div class="swatch-overlay">
-										<button class="swatch-btn" onclick={() => openEditColor(row)} title={m.common_edit()}>
+										<button class="swatch-btn" onclick={() => openEditColor(row)} title={m.common_edit()} aria-label="{m.common_edit()}: {c.name}">
 											<IconPencil size={13} stroke={1.75} />
 										</button>
-										<button class="swatch-btn swatch-btn-del" onclick={() => deleteColor(c.id)} title={m.common_delete()}>
+										<button class="swatch-btn swatch-btn-del" onclick={() => deleteColor(c.id)} title={m.common_delete()} aria-label="{m.common_delete()}: {c.name}">
 											<IconX size={13} stroke={2} />
 										</button>
 									</div>
@@ -816,10 +839,10 @@
 						<div class="gradient-card">
 							<div class="gradient-swatch" style="background:{css}">
 								<div class="swatch-overlay">
-									<button class="swatch-btn" onclick={() => openEditGradient(g)} title={m.common_edit()}>
+									<button class="swatch-btn" onclick={() => openEditGradient(g)} title={m.common_edit()} aria-label="{m.common_edit()}: {g.name}">
 										<IconPencil size={13} stroke={1.75} />
 									</button>
-									<button class="swatch-btn swatch-btn-del" onclick={() => deleteGradient(g.id)} title={m.common_delete()}>
+									<button class="swatch-btn swatch-btn-del" onclick={() => deleteGradient(g.id)} title={m.common_delete()} aria-label="{m.common_delete()}: {g.name}">
 										<IconX size={13} stroke={2} />
 									</button>
 								</div>
@@ -1192,7 +1215,7 @@
 .ptab:hover { color:var(--color-text); }
 .ptab.active { color:var(--color-text); border-bottom-color:var(--color-accent); font-weight: 500; }
 .view-tab { font-weight: 400; }
-.ptab-count { font-size: var(--text-xs); color: var(--color-placeholder); font-variant-numeric: tabular-nums; }
+.ptab-count { font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .ptab.active .ptab-count { color: var(--color-muted); }
 .palette-delete-btn:hover { color:var(--color-danger) !important; }
 
@@ -1224,7 +1247,7 @@
 .palette-order-btns { display:flex; gap: 4px; margin-left: auto; }
 .palette-order-btn {
 	display:flex; align-items:center; justify-content:center;
-	width:24px; height:24px; border:1px solid var(--color-border);
+	width:28px; height:28px; border:1px solid var(--color-border);
 	border-radius: var(--radius); background:var(--color-surface); cursor:pointer;
 	color:var(--color-muted); transition:background 0.1s, border-color 0.1s, color 0.1s;
 }
@@ -1270,7 +1293,14 @@
 .swatch { aspect-ratio: 16 / 10; position:relative; display:flex; flex-direction:column; justify-content:space-between; padding: 8px; }
 .swatch-overlay { display:flex; gap: 4px; justify-content:flex-end; opacity:0; transition:opacity 0.15s; }
 .swatch:hover .swatch-overlay,
-.gradient-swatch:hover .swatch-overlay { opacity:1; }
+.gradient-swatch:hover .swatch-overlay,
+.swatch-overlay:focus-within { opacity:1; }
+@media (hover: none), (pointer: coarse) {
+	.swatch-overlay { opacity:1; }
+	.swatch-btn { width:36px; height:36px; }
+	.palette-order-btn { width:36px; height:36px; }
+	.hex-chip { min-height:32px; }
+}
 .swatch-btn {
 	display:flex; align-items:center; justify-content:center;
 	width:28px; height:28px; border-radius: var(--radius); border:none;
@@ -1615,9 +1645,10 @@ input[type="color"] { width:44px; height:var(--control-h); border:1px solid var(
 	/* Phone — 600px and below: single column */
 	@media (max-width: 600px) {
 	.topbar { padding: 16px 16px 0; }
-	/* Keep export visible; hide low-priority actions */
-	.topbar-actions .action-btn:not(.action-btn-primary):not(.export-menu .action-btn) { display:none; }
-	.export-menu { display:flex; }
+	/* All actions stay reachable: secondary ones collapse to icons, primary fills the row */
+	.topbar-actions { width:100%; }
+	.topbar-actions .action-btn-primary { flex:1; justify-content:center; }
+	.topbar-actions .action-btn:not(.action-btn-primary) { min-width:var(--control-h); justify-content:center; }
 
 	.palette-bar { padding: 0 16px; }
 	.grid-area { padding: 0 16px 32px; }

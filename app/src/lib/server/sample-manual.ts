@@ -3,8 +3,14 @@
  * something real: an introduction, brand colours with a contrast checker,
  * the logo (when one was uploaded) and a voice & tone page. Everything is
  * ordinary content the admin can edit or delete.
+ *
+ * Creation is atomic and idempotent: everything runs in one transaction
+ * (a savepoint when the caller already has one) behind a transaction-scoped
+ * advisory lock, so a failure leaves nothing behind and a repeated or
+ * concurrent run never duplicates a page, block, palette or colour. Existing
+ * content is never overwritten.
  */
-import { asc, eq, count } from 'drizzle-orm';
+import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '$db';
 import { colorPalettes, colors, manualBlocks, manualPages } from '$db/schema';
 import { createId } from '$lib/db/id';
@@ -57,67 +63,100 @@ function slugify(s: string): string {
 	return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
-async function ensureLanding(): Promise<string> {
-	const [landing] = await db.select({ id: manualPages.id }).from(manualPages).where(eq(manualPages.isLanding, true));
+/** A drizzle transaction; also accepted wherever a savepoint can be opened */
+export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** The root db or an open transaction — both can start a (nested) transaction */
+export type TransactionRunner = Pick<DbTransaction, 'transaction'>;
+
+/** Title of the landing page as created by migration 0008 and ensureLanding */
+const DEFAULT_LANDING_TITLE = 'Brand Manual';
+
+/**
+ * Serialises welcome setup across requests and app instances until the
+ * surrounding transaction ends. Re-entrant within one transaction.
+ */
+export async function lockWelcomeSetup(tx: DbTransaction): Promise<void> {
+	await tx.execute(sql`select pg_advisory_xact_lock(hashtext('brandywine:welcome-setup'))`);
+}
+
+async function ensureLanding(tx: DbTransaction): Promise<string> {
+	const [landing] = await tx.select({ id: manualPages.id }).from(manualPages).where(eq(manualPages.isLanding, true)).limit(1);
 	if (landing) return landing.id;
-	const [row] = await db.insert(manualPages).values({ title: 'Brand Manual', slug: '', isLanding: true, sortOrder: 0 }).returning({ id: manualPages.id });
+	const [row] = await tx.insert(manualPages).values({ title: DEFAULT_LANDING_TITLE, slug: '', isLanding: true, sortOrder: 0 }).returning({ id: manualPages.id });
 	return row.id;
 }
 
 /** Brand colours for the example: the chosen primary, plus ink and paper — only if there are none yet */
-async function ensureColours(lang: Lang, primary: string) {
-	const [{ value }] = await db.select({ value: count() }).from(colors);
+async function ensureColours(tx: DbTransaction, lang: Lang, primary: string) {
+	const [{ value }] = await tx.select({ value: count() }).from(colors);
 	if (value > 0) return;
 	const t = TEXT[lang];
-	const [palette] = await db.insert(colorPalettes).values({ name: t.palette, order: 0 }).returning({ id: colorPalettes.id });
+	const [palette] = await tx.insert(colorPalettes).values({ name: t.palette, order: 0 }).returning({ id: colorPalettes.id });
 	const swatches: [string, string][] = [[t.primary, primary], [t.ink, '#1a1a1a'], [t.paper, '#f7f5f0']];
-	await db.insert(colors).values(swatches.map(([name, hex], order) => {
+	await tx.insert(colors).values(swatches.map(([name, hex], order) => {
 		const f = hexToAllFormats(hex);
 		return { id: createId(), name, hex: hex.toLowerCase(), rgb: f.rgb, hsl: f.hsl, cmyk: f.cmyk, paletteId: palette.id, order };
 	}));
 }
 
+type SamplePageKind = 'logo' | 'colours' | 'voice';
+
+/** Top-level slugs a sample page of this kind gets in any language; one of them present means "already there" */
+function sampleSlugs(kind: SamplePageKind): string[] {
+	return (Object.keys(TEXT) as Lang[]).map((l) => slugify(TEXT[l][kind]));
+}
+
 export async function createSampleManual({ lang, brandName, primary, logoUrl }: {
 	lang: Lang; brandName: string; primary: string; logoUrl: string | null;
-}): Promise<void> {
+}, runner: TransactionRunner = db): Promise<void> {
 	const t = TEXT[lang];
-	const landingId = await ensureLanding();
-	await ensureColours(lang, primary);
+	await runner.transaction(async (tx) => {
+		await lockWelcomeSetup(tx);
+		const landingId = await ensureLanding(tx);
+		await ensureColours(tx, lang, primary);
 
-	await db.update(manualPages).set({ title: brandName, description: t.landingLead, updatedAt: new Date() }).where(eq(manualPages.id, landingId));
+		// Name the landing page only while it is still the untouched default
+		await tx.update(manualPages)
+			.set({ title: brandName, description: t.landingLead, updatedAt: new Date() })
+			.where(and(eq(manualPages.id, landingId), eq(manualPages.title, DEFAULT_LANDING_TITLE), isNull(manualPages.description)));
 
-	const existing = await db.select({ sortOrder: manualBlocks.sortOrder }).from(manualBlocks)
-		.where(eq(manualBlocks.pageId, landingId)).orderBy(asc(manualBlocks.sortOrder));
-	if (!existing.length) {
-		await db.insert(manualBlocks).values({
-			pageId: landingId, type: 'rich_text', sortOrder: 10,
-			config: { content: [{ type: 'text', html: t.intro(escapeHtml(brandName)) }] },
-		});
-	}
+		const [hasBlocks] = await tx.select({ id: manualBlocks.id }).from(manualBlocks)
+			.where(eq(manualBlocks.pageId, landingId)).limit(1);
+		if (!hasBlocks) {
+			await tx.insert(manualBlocks).values({
+				pageId: landingId, type: 'rich_text', sortOrder: 10,
+				config: { content: [{ type: 'text', html: t.intro(escapeHtml(brandName)) }] },
+			});
+		}
 
-	const pages: { title: string; lead: string; blocks: { type: string; config: Record<string, unknown> }[] }[] = [];
-	if (logoUrl) {
-		pages.push({ title: t.logo, lead: t.logoLead, blocks: [
-			{ type: 'logo_spec', config: { logoUrl, clearspace: 1, minSizePx: 32, minSizeMm: 10, description: t.logoDescription } },
+		const pages: { kind: SamplePageKind; lead: string; blocks: { type: string; config: Record<string, unknown> }[] }[] = [];
+		if (logoUrl) {
+			pages.push({ kind: 'logo', lead: t.logoLead, blocks: [
+				{ type: 'logo_spec', config: { logoUrl, clearspace: 1, minSizePx: 32, minSizeMm: 10, description: t.logoDescription } },
+			] });
+		}
+		pages.push({ kind: 'colours', lead: t.coloursLead, blocks: [
+			{ type: 'colors', config: { source: 'all' } },
+			{ type: 'contrast_checker', config: { heading: t.contrastHeading, foreground: '#1a1a1a', background: '#f7f5f0' } },
 		] });
-	}
-	pages.push({ title: t.colours, lead: t.coloursLead, blocks: [
-		{ type: 'colors', config: { source: 'all' } },
-		{ type: 'contrast_checker', config: { heading: t.contrastHeading, foreground: '#1a1a1a', background: '#f7f5f0' } },
-	] });
-	pages.push({ title: t.voice, lead: t.voiceLead, blocks: [
-		{ type: 'rich_text', config: { content: [{ type: 'text', html: t.voiceText }] } },
-		{ type: 'do_dont', config: { items: t.dos.map((d) => ({ ...d })) } },
-	] });
+		pages.push({ kind: 'voice', lead: t.voiceLead, blocks: [
+			{ type: 'rich_text', config: { content: [{ type: 'text', html: t.voiceText }] } },
+			{ type: 'do_dont', config: { items: t.dos.map((d) => ({ ...d })) } },
+		] });
 
-	const taken = new Set((await db.select({ slug: manualPages.slug }).from(manualPages)).map((p) => p.slug));
-	for (const [i, page] of pages.entries()) {
-		let slug = slugify(page.title);
-		while (taken.has(slug)) slug += '-1';
-		taken.add(slug);
-		const [row] = await db.insert(manualPages)
-			.values({ title: page.title, slug, description: page.lead, sortOrder: (i + 1) * 10 })
-			.returning({ id: manualPages.id });
-		await db.insert(manualBlocks).values(page.blocks.map((b, j) => ({ pageId: row.id, type: b.type, config: b.config, sortOrder: (j + 1) * 10 })));
-	}
+		// Slugs are unique among siblings, so only top-level pages can collide
+		const taken = new Set((await tx.select({ slug: manualPages.slug }).from(manualPages)
+			.where(isNull(manualPages.parentId))).map((p) => p.slug));
+		for (const [i, page] of pages.entries()) {
+			// An existing page (from an earlier run or the admin) is kept as is, never duplicated
+			if (sampleSlugs(page.kind).some((s) => taken.has(s))) continue;
+			const title = t[page.kind];
+			const slug = slugify(title);
+			taken.add(slug);
+			const [row] = await tx.insert(manualPages)
+				.values({ title, slug, description: page.lead, sortOrder: (i + 1) * 10 })
+				.returning({ id: manualPages.id });
+			await tx.insert(manualBlocks).values(page.blocks.map((b, j) => ({ pageId: row.id, type: b.type, config: b.config, sortOrder: (j + 1) * 10 })));
+		}
+	});
 }
