@@ -5,8 +5,9 @@ command and a few questions; the rest happens in your browser.
 
 ## What you need
 
-- A Linux server (Ubuntu, Debian, Fedora…) or a Mac, with **2 GB of memory**
-  and **5 GB of free disk space** or more
+- A Linux server (Ubuntu, Debian, Fedora…), a Mac or a
+  [Raspberry Pi 4 or 5](#raspberry-pi-and-other-small-servers), with
+  **2 GB of memory** and **5 GB of free disk space** or more
 - **Docker** with Compose v2 — the installer offers to install it on Linux
 - For a public installation: a **domain name** (e.g. `brand.example.com`)
   whose DNS A record points to the server, and ports **80 and 443** open
@@ -110,6 +111,77 @@ Keep copies of `backups/` somewhere other than the server.
 - **Brand, colours, access, languages** — in the admin, under Brand and Settings
 - **Anything else** — `.env` (see [`.env.example`](../.env.example) for every
   option), then `./brandywine restart`
+
+## Raspberry Pi and other small servers
+
+Brandywine runs on a **Raspberry Pi 4 or 5**: the ready-made images are built
+for 64-bit ARM as well as for regular PCs, so the installer works as is.
+
+### What to use
+
+- **Raspberry Pi 5 with 8 GB** of memory is the comfortable choice; a Pi 4 or
+  Pi 5 with 4 GB is enough for a manual that a few people edit now and then.
+  Media processing (video above all) is what takes the time, not page views.
+- **64-bit Raspberry Pi OS Lite** (or Ubuntu Server for ARM). The 32-bit system
+  cannot run the images.
+- **An SSD instead of the SD card** — over USB 3, or NVMe on a Pi 5. The
+  database writes all the time, and SD cards wear out and slow down. Boot the
+  whole system from the SSD rather than only keeping Docker's data there.
+- **A cable connection and the official power supply.** Under-powered Pis
+  slow down and corrupt disks.
+
+### Settings for light use
+
+[`compose.small.yml`](../compose.small.yml) tunes Brandywine for a small
+machine that is used now and then: it keeps PostgreSQL's memory modest,
+lets page views win over thumbnail and video processing, writes less to the
+disk and caps Docker's logs, which otherwise grow without limit. To turn it
+on, add this line to `.env` in the Brandywine folder:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:compose.small.yml
+```
+
+and apply it with `./brandywine start` (a `restart` does not pick up new
+settings). It needs Docker 25 or newer, which the installer's Docker already
+is. It suits any small server, not only a Pi.
+
+Also worth doing on the Pi itself:
+
+- **Leave swap on** (Raspberry Pi OS has it by default) so a large video
+  conversion slows down instead of being stopped for lack of memory.
+- **Let updates install themselves**: `sudo apt install unattended-upgrades`.
+- **Copy `backups/` off the Pi**, e.g. to a NAS or cloud storage. An SSD or SD
+  card can fail without warning.
+
+### Reaching it from the internet
+
+The Pi usually sits behind a home router. The simplest set-up, with automatic
+HTTPS, is:
+
+1. **Check that your connection has a public IPv4 address.** Compare the WAN
+   address shown in your router with what a site such as
+   [ifconfig.me](https://ifconfig.me) shows. If they differ, your provider
+   uses CGNAT and ports cannot be opened; ask them for a public address (often
+   free or cheap), or use a tunnel instead (see below).
+2. **Give the Pi a fixed address on your network** — a DHCP reservation in
+   the router.
+3. **Forward ports 80 and 443** in the router to the Pi's address. Both are
+   needed: port 80 for obtaining the HTTPS certificate, 443 for visitors.
+4. **Point the domain to your public address** with a DNS A record, e.g.
+   `brand.example.com`. If your provider changes the address from time to
+   time, use dynamic DNS: many DNS providers and routers can update the record
+   automatically.
+5. **Install** with `./brandywine install --domain brand.example.com`.
+   Caddy gets a Let's Encrypt certificate by itself and renews it.
+
+If the domain does not open from inside your home network but works from
+mobile data, your router does not support "NAT loopback"; it does not affect
+anyone else.
+
+**Tunnels** such as Cloudflare Tunnel need no open ports and work behind
+CGNAT, but the installer does not set them up yet. Note that Cloudflare's free
+plan limits uploads to 100 MB per file, while Brandywine accepts up to 210 MB.
 
 ## Troubleshooting
 

@@ -1,0 +1,71 @@
+# Settings for a small server with light use, such as a Raspberry Pi 4 or 5.
+# Turn it on by adding this line to .env, then run ./brandywine start:
+#
+#   COMPOSE_FILE=docker-compose.yml:compose.small.yml
+#
+# It keeps memory use low, lets page views win over media processing, and
+# writes less to the disk. See docs/INSTALL.md, "Raspberry Pi".
+
+x-logging: &logging
+  # Docker keeps container logs forever by default; cap them at 30 MB each
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  app:
+    <<: *logging
+    environment:
+      # Enough for the app; keeps Node from growing into the worker's memory
+      NODE_OPTIONS: --max-old-space-size=384
+    healthcheck:
+      interval: 60s
+      start_period: 120s
+      start_interval: 3s
+
+  worker:
+    <<: *logging
+    environment:
+      NODE_OPTIONS: --max-old-space-size=512
+    # Thumbnails and video conversions get a quarter of the CPU time when the
+    # app needs it, so the manual stays quick while an upload is processed
+    cpu_shares: 256
+
+  db:
+    <<: *logging
+    command:
+      - postgres
+      # Sized for a few users on a machine with 4–8 GB of memory
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      # Fewer, larger checkpoints: less writing to SD cards and SSDs
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - max_wal_size=512MB
+    healthcheck:
+      interval: 60s
+      # Checked every 2 s while starting (Docker 25 or newer), then once a minute
+      start_period: 60s
+      start_interval: 2s
+
+  redis:
+    <<: *logging
+    healthcheck:
+      interval: 60s
+      # Checked every 2 s while starting (Docker 25 or newer), then once a minute
+      start_period: 60s
+      start_interval: 2s
+
+  proxy:
+    <<: *logging

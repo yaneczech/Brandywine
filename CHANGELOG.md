@@ -13,6 +13,9 @@ releases may include breaking changes, listed under **Changed**.
   ports, optionally sets up e-mail, generates secrets and starts everything
 - Welcome wizard after the first account: brand name, colour, logo, manual
   language, access and an optional example manual in the brand's colours
+- Raspberry Pi guide in `docs/INSTALL.md` and `compose.small.yml`, optional
+  settings for small servers with light use (modest PostgreSQL memory, media
+  processing yields to page views, capped Docker logs, fewer disk writes)
 - Ready-made app and worker images published to GitHub Container Registry on
   every release; installs fall back to building from source
 - `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`
