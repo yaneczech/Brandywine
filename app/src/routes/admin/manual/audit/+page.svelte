@@ -2,6 +2,7 @@
 	import Tabs from '$lib/components/ui/Tabs.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { blockLabel } from '$lib/blocks/labels';
 	import type { PageData } from './$types';
 	import { invalidateAll } from '$app/navigation';
@@ -58,6 +59,7 @@
 		<div class="audit-title-row">
 			<div>
 				<h1>{m.audit_title()}</h1>
+			<a class="admin-help-link" href="/admin/help/audit" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod ke kontrole manuálu (nová záložka)' : 'Audit guide (new tab)'}</a>
 				<p class="muted">{m.audit_sub()}</p>
 			</div>
 			<button class="btn btn-secondary" onclick={refresh} disabled={refreshing}>

@@ -8,6 +8,7 @@ import { db } from '$lib/db';
 import { brandSettings } from '$lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { withoutManualSecrets } from '$server/brand-settings';
+import { currentRelease } from '$server/releases';
 
 const PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/setup'];
 
@@ -15,7 +16,7 @@ const DEFAULT_BRAND = {
 	systemName: 'Brandywine',
 	logoPath: '/logo.svg' as string | null,
 	faviconPath: '/favicon.svg' as string | null,
-	primaryColor: '#4A1204',
+	primaryColor: '#92234A',
 	name: 'My Brand',
 	manualThemeMode: 'light',
 	manualBackgroundColor: '#FBFAF8',
@@ -54,5 +55,13 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	if (mod && !hasRole(locals.user.role, mod.minRole ?? 'editor')) {
 		redirect(302, '/admin');
 	}
-	return { user: locals.user, brand: brandData };
+	// K7: what readers see now, so every admin screen can say it (one indexed row)
+	const release = await currentRelease();
+	return {
+		user: locals.user,
+		brand: brandData,
+		release: release
+			? { id: release.id, kind: release.kind, sourceReleaseId: release.sourceReleaseId, publishedAt: release.publishedAt }
+			: null
+	};
 };

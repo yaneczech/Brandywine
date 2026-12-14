@@ -1,3 +1,4 @@
+import { typofixLanguageOptions } from '$server/typofix';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { db } from '$db';
@@ -17,7 +18,7 @@ const DEFAULTS = {
 	systemName: 'Brandywine',
 	logoPath: '/logo.svg',
 	faviconPath: '/favicon.svg',
-	primaryColor: '#4A1204',
+	primaryColor: '#92234A',
 	name: 'My Brand',
 	manualThemeMode: 'light',
 	manualBackgroundColor: '#FBFAF8',
@@ -76,6 +77,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		health: { colorCount, fontCount, styleCount, assetCount, manualPageCount, publishedPageCount },
 		brandColors,
 		brandPalettes,
-		brandFonts
+		brandFonts,
+		typofixLanguages: await typofixLanguageOptions(),
 	};
 };

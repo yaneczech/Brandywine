@@ -6,11 +6,21 @@ import { assets } from '$db/schema';
 import { inArray, isNull, or, desc, like, and, eq } from 'drizzle-orm';
 import { accessibleResources } from '$server/permissions';
 import { saveFile } from '$lib/server/storage';
-import { enqueueThumbnail, enqueueSvgProcess, enqueueVideo } from '$lib/server/queue';
+import { plannedMediaKinds, recordMediaJobs, dispatchMediaJobs } from '$lib/server/queue';
 import { createHash } from 'crypto';
 import { emit } from '$server/events';
 
-const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200 MB
+// Keep in sync with BODY_SIZE_LIMIT (app/Dockerfile, docs/INSTALL.md) and the
+// Caddy request_body max_size, which leave room for multipart overhead.
+const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200 MiB
+
+function isBodyTooLarge(e: unknown): boolean {
+	for (let cur = e, depth = 0; cur && typeof cur === 'object' && depth < 5; depth++) {
+		if ((cur as { status?: unknown }).status === 413) return true;
+		cur = (cur as { cause?: unknown }).cause;
+	}
+	return false;
+}
 
 // Magic bytes for common types (offset 0 unless noted)
 const MAGIC: Array<{ mime: string; bytes: number[]; offset?: number }> = [
@@ -130,8 +140,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) error(401, 'Unauthorized');
 	if (!canEdit(locals.user.role)) error(403, 'Forbidden');
 
-	const form = await request.formData().catch(() => null);
-	if (!form) error(400, 'Expected multipart/form-data');
+	let form: FormData;
+	try {
+		form = await request.formData();
+	} catch (e) {
+		// adapter-node aborts the body stream with a 413 SvelteKitError when the
+		// request exceeds BODY_SIZE_LIMIT; report that instead of a generic 400.
+		if (isBodyTooLarge(e)) error(413, `Request body too large (max ${MAX_FILE_SIZE / 1024 / 1024} MB per file)`);
+		error(400, 'Expected multipart/form-data');
+	}
 
 	const file = form.get('file');
 	if (!(file instanceof File)) error(400, 'Missing file field');
@@ -186,40 +203,41 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	// Save to disk
 	const storagePath = await saveFile(file.name, buffer, 'assets');
 
-	// Insert into DB (after save — no orphan risk reversed; delete on DB error)
+	// Insert the asset and its output requests in one transaction (after save;
+	// the file is deleted again if the transaction fails).
+	let inserted: typeof assets.$inferSelect;
+	let jobs: Awaited<ReturnType<typeof recordMediaJobs>>;
 	try {
-		const [inserted] = await db.insert(assets).values({
-			filename: file.name,
-			mime,
-			size: file.size,
-			storagePath,
-			folderId,
-			tags,
-			hash,
-			metadata: { originalName: file.name },
-		}).returning();
-
-		// Queue background jobs
-		const needsThumb = mime.startsWith('image/') || mime === 'application/pdf' || mime === 'application/postscript';
-		if (needsThumb) {
-			await enqueueThumbnail(inserted.id, storagePath, mime).catch(() => {});
-		}
-		if (mime === 'image/svg+xml') {
-			await enqueueSvgProcess(inserted.id, storagePath).catch(() => {});
-		}
-		if (mime.startsWith('video/')) {
-			await enqueueVideo(inserted.id, storagePath).catch(() => {});
-		}
-
-		emit('asset.uploaded', {
-			asset: { id: inserted.id, filename: inserted.filename, mime: inserted.mime, size: inserted.size, url: `/uploads/${inserted.storagePath}`, folderId: inserted.folderId },
-			userId: locals.user.id,
-		});
-		return json(inserted, { status: 201 });
+		({ inserted, jobs } = await db.transaction(async (tx) => {
+			const [row] = await tx.insert(assets).values({
+				filename: file.name,
+				mime,
+				size: file.size,
+				storagePath,
+				folderId,
+				tags,
+				hash,
+				metadata: { originalName: file.name },
+			}).returning();
+			const jobRows = await recordMediaJobs(tx, row.id, storagePath, plannedMediaKinds(mime));
+			return { inserted: row, jobs: jobRows };
+		}));
 	} catch (e) {
-		// Best-effort cleanup on DB failure
 		const { deleteFile } = await import('$lib/server/storage');
 		await deleteFile(storagePath).catch(() => {});
 		throw e;
 	}
+
+	// The original is stored and the requests are durable. A Redis outage only
+	// delays processing: undispatched rows stay pending for the reconciler.
+	const dispatched = new Set(await dispatchMediaJobs(jobs, mime));
+
+	emit('asset.uploaded', {
+		asset: { id: inserted.id, filename: inserted.filename, mime: inserted.mime, size: inserted.size, url: `/uploads/${inserted.storagePath}`, folderId: inserted.folderId },
+		userId: locals.user.id,
+	});
+	return json({
+		...inserted,
+		processing: jobs.map((j) => ({ id: j.id, kind: j.kind, status: j.status, queued: dispatched.has(j.id) })),
+	}, { status: 201 });
 };

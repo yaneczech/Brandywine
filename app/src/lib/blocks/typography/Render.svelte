@@ -7,6 +7,8 @@
 	const { block, data }: BlockRenderProps = $props();
 	const strings = useManualStrings();
 	const t = $derived(strings());
+	// Never render negative tracking: <=0 or unset → normal, positive preserved.
+	const ls = (v: number | null | undefined) => (typeof v === 'number' && v > 0 ? `${v}em` : 'normal');
 
 	const list = <T = Record<string, unknown>>(key: string) => configList<T>(block.config, key);
 
@@ -43,7 +45,7 @@
 							<tbody>
 						{#each styles as style (style.id)}
 									<tr>
-										<td style="font-family:'{font.name}',sans-serif;font-size:{Math.min(style.size ?? 16, 28)}px;font-weight:{style.weight ?? 400};line-height:{style.lineHeight ?? 1.5};letter-spacing:{style.tracking ?? 0}em">{style.name}</td>
+										<td style="font-family:'{font.name}',sans-serif;font-size:{Math.min(style.size ?? 16, 28)}px;font-weight:{style.weight ?? 400};line-height:{style.lineHeight ?? 1.5};letter-spacing:{ls(style.tracking)}">{style.name}</td>
 										<td>{style.size ?? '—'}px</td>
 										<td>{style.lineHeight ?? '—'}</td>
 										<td>{style.weight ?? '—'}</td>

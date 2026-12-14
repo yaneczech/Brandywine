@@ -1,3 +1,4 @@
+import { isLanguageCode } from '$lib/typofix/shared';
 import { json, error } from '@sveltejs/kit';
 import { db } from '$lib/db';
 import { brandSettings, typographyFonts } from '$lib/db/schema';
@@ -71,7 +72,7 @@ function normalizeValue(key: string, value: unknown): unknown {
 		}).filter(Boolean))];
 	}
 	if (key === 'defaultLanguage') {
-		if (typeof value === 'string' && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(value)) return value;
+		if (isLanguageCode(value)) return value;
 		error(400, 'Invalid default language');
 	}
 	if (key === 'localeRules') {
@@ -168,6 +169,8 @@ export const PATCH: RequestHandler = async ({ request, locals }) => {
 		const found = await db.select({ id: typographyFonts.id }).from(typographyFonts).where(inArray(typographyFonts.id, fontIds));
 		if (found.length !== new Set(fontIds).size) error(400, 'Unknown font');
 	}
+	// Token mode admits readers only through manual share links
+	// (/api/share-links); members without a link stay out.
 	if (body.accessMode === 'password' && !update.accessPassword && !existing?.accessPassword) {
 		error(400, 'Set a manual password before enabling password access');
 	}

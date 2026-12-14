@@ -1,6 +1,6 @@
 import type { Job } from 'bullmq';
 import sharp from 'sharp';
-import { safeJoin } from './pathGuard.js';
+import { safeJoin, derivedPath } from './pathGuard.js';
 
 const EXPORT_FORMATS: Array<{ ext: string; format: 'png' | 'webp'; width: number }> = [
 	{ ext: 'png', format: 'png', width: 1024 },
@@ -12,7 +12,8 @@ export async function logoExportProcessor(job: Job<{ assetId: string; storagePat
 	const source = safeJoin(job.data.storagePath);
 
 	for (const { ext, format, width } of EXPORT_FORMATS) {
-		const out = source.replace(/\.svg$/i, `_export_${ext}`);
+		// Same names as before for .svg sources; never the source itself otherwise
+		const out = derivedPath(source, `_export_${ext}`);
 		await sharp(source).resize(width).toFormat(format).toFile(out);
 	}
 }

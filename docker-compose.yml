@@ -107,6 +107,43 @@ services:
         condition: service_healthy
         restart: true
 
+  # Optional automatic backups, off unless COMPOSE_PROFILES=backup (see
+  # docs/INSTALL.md → Automatic backups). Runs scripts/auto-backup.sh with the
+  # PostgreSQL tools of this image; reads uploads and plugins read-only and
+  # needs neither the Docker socket nor a cron job on the host.
+  backup:
+    image: postgres:16-alpine
+    profiles: [backup]
+    restart: unless-stopped
+    init: true
+    # Owner of the snapshot files; set BACKUP_UID/BACKUP_GID to your own IDs
+    # to read and restore them without sudo
+    user: "${BACKUP_UID:-0}:${BACKUP_GID:-0}"
+    entrypoint: ["sh", "/scripts/auto-backup.sh"]
+    command: ["run"]
+    environment:
+      PGHOST: db
+      PGUSER: brandywine
+      PGDATABASE: brandywine
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_PATH:-./backups/automatic}:/backups
+      - uploads:/data/uploads:ro
+      - runtime_plugins:/data/runtime-plugins:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Healthy while the newest snapshot is at most two intervals old
+      test: ["CMD", "sh", "/scripts/auto-backup.sh", "health"]
+      interval: 5m
+      timeout: 30s
+      retries: 1
+      start_period: 1m
+
 volumes:
   uploads:
   runtime_plugins:

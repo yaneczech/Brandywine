@@ -1,14 +1,14 @@
+/**
+ * GET /api/brand/tokens.json — colour design tokens. Manual content, so it is
+ * behind the same gate as the Markdown export and never cached.
+ */
 import type { RequestHandler } from './$types';
-import { json } from '@sveltejs/kit';
-import { db } from '$db';
-import { colors } from '$db/schema';
+import { error, json } from '@sveltejs/kit';
+import { canReadManual, loadManualColors } from '$server/manual-export';
+import { buildColorTokens, designTokensJson } from '$lib/utils/color-tokens';
 
-export const GET: RequestHandler = async () => {
-	const allColors = await db.select().from(colors);
-	const tokens: Record<string, unknown> = {};
-	for (const c of allColors) {
-		const key = c.name.toLowerCase().replace(/\s+/g, '-');
-		tokens[key] = { $value: c.hex, $type: 'color' };
-	}
-	return json({ color: tokens });
+export const GET: RequestHandler = async ({ locals, cookies }) => {
+	if (!(await canReadManual(locals.user, cookies))) error(403, 'Manual access required');
+	const { colors, palettes } = await loadManualColors();
+	return json(designTokensJson(buildColorTokens(colors, palettes)), { headers: { 'Cache-Control': 'private, no-store' } });
 };

@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { EVENT_NAMES } from '$lib/events';
 	import { ask } from '$lib/ui/dialog.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
@@ -93,10 +94,19 @@
 		toast.success(m.webhooks_secret_copied());
 	}
 
+	/** Delivery status wording, inline for en and cs */
+	const DELIVERY = {
+		en: { failed: 'Last delivery failed', ok: 'Last delivery' },
+		cs: { failed: 'Poslední doručení selhalo', ok: 'Poslední doručení' },
+	} as const;
+	const delivery = DELIVERY[getLocale() === 'cs' ? 'cs' : 'en'];
+
 	function status(hook: Webhook): string {
 		if (!hook.lastDeliveredAt) return m.webhooks_never_sent();
-		const when = new Date(hook.lastDeliveredAt).toLocaleString();
-		return hook.lastError ? `${hook.lastError} · ${when}` : `HTTP ${hook.lastStatus} · ${when}`;
+		const when = new Date(hook.lastDeliveredAt).toLocaleString(getLocale() === 'cs' ? 'cs-CZ' : 'en-GB');
+		return hook.lastError
+			? `${delivery.failed}: ${hook.lastError} · ${when}`
+			: `${delivery.ok}: HTTP ${hook.lastStatus} · ${when}`;
 	}
 </script>
 

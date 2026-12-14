@@ -11,7 +11,7 @@ import { brandSettings } from '$db/schema';
 import { hasRole } from '$lib/auth/roles';
 import { hashPassword } from '$server/auth';
 import { invalidateLangCache } from '$server/lang-cache';
-import { createSampleManual } from '$server/sample-manual';
+import { createSampleManual, lockWelcomeSetup, type DbTransaction } from '$server/sample-manual';
 import { getLocale } from '$lib/paraglide/runtime';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
 	return {
 		name: settings?.name && settings.name !== 'My Brand' ? settings.name : '',
-		primaryColor: settings?.primaryColor ?? '#4A1204',
+		primaryColor: settings?.primaryColor ?? '#92234A',
 		language: settings?.defaultLanguage ?? (getLocale() === 'cs' ? 'cs' : 'en'),
 		accessMode: settings?.accessMode ?? 'public',
 		logoPath: settings?.logoPath ?? '',
@@ -27,9 +27,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 	};
 };
 
-async function saveSettings(values: Partial<typeof brandSettings.$inferInsert>) {
-	await db.insert(brandSettings)
-		.values({ id: 1, ...values })
+async function saveSettings(values: Partial<typeof brandSettings.$inferInsert>, executor: Pick<DbTransaction, 'insert'> = db) {
+	await executor.insert(brandSettings)
+		.values({ id: 1, primaryColor: '#92234A', ...values })
 		.onConflictDoUpdate({ target: brandSettings.id, set: values });
 }
 
@@ -50,18 +50,27 @@ export const actions: Actions = {
 		if (logoPath && !/^\/uploads\/[\w./-]+$/.test(logoPath)) return fail(400, { step: 0, error: 'logo' });
 		if (accessMode === 'password' && (password.length < 8 || password.length > 200)) return fail(400, { step: 1, error: 'password' });
 
-		await saveSettings({
-			name,
-			primaryColor: primaryColor.toLowerCase(),
-			defaultLanguage: language,
-			activeLanguages: ['en', 'cs'],
-			accessMode,
-			...(accessMode === 'password' ? { accessPassword: await hashPassword(password) } : {}),
-			...(logoPath ? { logoPath } : {}),
-			onboardedAt: new Date(),
+		const accessPassword = accessMode === 'password' ? await hashPassword(password) : null;
+
+		// One transaction: the wizard counts as finished (onboardedAt) only together
+		// with the sample, so a failure rolls both back and the admin can retry.
+		// The advisory lock makes repeated/concurrent submissions run one after
+		// another; createSampleManual skips whatever already exists.
+		await db.transaction(async (tx) => {
+			await lockWelcomeSetup(tx);
+			if (sample) await createSampleManual({ lang: language, brandName: name, primary: primaryColor, logoUrl: logoPath || null }, tx);
+			await saveSettings({
+				name,
+				primaryColor: primaryColor.toLowerCase(),
+				defaultLanguage: language,
+				activeLanguages: ['en', 'cs'],
+				accessMode,
+				...(accessPassword ? { accessPassword } : {}),
+				...(logoPath ? { logoPath } : {}),
+				onboardedAt: new Date(),
+			}, tx);
 		});
 		invalidateLangCache();
-		if (sample) await createSampleManual({ lang: language, brandName: name, primary: primaryColor, logoUrl: logoPath || null });
 		return { done: true, sample };
 	},
 

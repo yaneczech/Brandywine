@@ -294,7 +294,7 @@
 		color: var(--manual-ink);
 		font-size: var(--text-md);
 		font-weight: 500;
-		letter-spacing: -.01em;
+		letter-spacing: 0em;
 		line-height: 1.2;
 	}
 	.palette-count {
@@ -405,7 +405,7 @@
 		color: var(--manual-ink);
 		font-size: var(--text-md);
 		font-weight: 500;
-		letter-spacing: -.01em;
+		letter-spacing: 0em;
 		line-height: 1.25;
 	}
 	.color-values {

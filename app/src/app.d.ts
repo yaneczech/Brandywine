@@ -14,6 +14,8 @@ declare global {
 				lang: 'en' | 'cs';
 				textDirection: 'ltr' | 'rtl';
 			};
+			/** Set by hooks.server.ts on manual reads once something is published (K7). */
+			release?: { id: number; schemaName: string; view: 'draft' | 'published' };
 		}
 		interface PageData {
 			user?: User;

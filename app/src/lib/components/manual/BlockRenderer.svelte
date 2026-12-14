@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import ManualBlockShell from './ManualBlockShell.svelte';
+	import PluginFallbackRender from '$lib/plugins/PluginFallbackRender.svelte';
 	import { getBlockDefinition } from '$lib/blocks';
 	import type { AssetRow, Block, BlockData, ColorRow, FontFileRow, FontRow, PaletteRow, StyleRow } from '$lib/blocks';
 	import { slugify } from '$lib/blocks/_shared/config';
@@ -18,6 +19,7 @@
 		styleRows    = [],
 		fontFileRows = [],
 		assetRows    = [],
+		typofixRules = null,
 		sectionNumber = null,
 		html,
 	}: {
@@ -28,6 +30,8 @@
 		styleRows?: StyleRow[];
 		fontFileRows?: FontFileRow[];
 		assetRows?: AssetRow[];
+		/** Resolved Typofix rules, for the typofix_rules block */
+		typofixRules?: BlockData['typofixRules'];
 		/** Chapter number for this block's heading (e.g. 1.2.3), when numbering is on */
 		sectionNumber?: string | null;
 		/** Server-rendered HTML, for blocks of runtime plugins */
@@ -36,7 +40,7 @@
 
 	const definition = $derived(getBlockDefinition(block.type));
 	const anchorId = $derived(block.anchor ?? (block.config.heading ? slugify(String(block.config.heading)) : undefined));
-	const data: BlockData = $derived({ colorRows, paletteRows, fontRows, styleRows, fontFileRows, assetRows });
+	const data: BlockData = $derived({ colorRows, paletteRows, fontRows, styleRows, fontFileRows, assetRows, typofixRules });
 </script>
 
 {#if !block.enabled}
@@ -48,10 +52,8 @@
 		{#if definition}
 			<definition.Render {block} {data} {html} />
 		{:else}
-			<!-- Unknown type, e.g. a block from a removed plugin -->
-			<div class="muted-block">
-				<span class="block-type-label">{block.type}</span>
-			</div>
+			<!-- Unknown type, e.g. a block of a disabled or removed plugin: keep its text readable -->
+			<PluginFallbackRender type={block.type} config={block.config} />
 		{/if}
 	</ManualBlockShell>
 {/if}

@@ -13,6 +13,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.json && node --test tests/*.mjs",
     "start": "node dist/index.js",
     "dev": "node --watch --loader ts-node/esm src/index.ts"
   },
@@ -21,8 +22,7 @@
     "drizzle-orm": "^0.45.3",
     "ioredis": "^5.11.1",
     "postgres": "^3.4.9",
-    "sharp": "^0.35.5",
-    "svgo": "^3.3.2"
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

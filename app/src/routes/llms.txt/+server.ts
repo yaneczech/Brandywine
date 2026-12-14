@@ -20,7 +20,7 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 		'## Machine-readable',
 		'',
 		`- [Full manual as Markdown](${url.origin}/api/manual/export.md): every page, colour code, typeface and rule in one file`,
-		`- [MCP server](${url.origin}/api/mcp): read-only Model Context Protocol endpoint (Streamable HTTP) with list_pages, get_page, search, get_colors and get_typography`,
+		`- [MCP server](${url.origin}/api/mcp): read-only Model Context Protocol endpoint (Streamable HTTP) with list_pages, get_page, search, get_colors, get_typography and get_full_manual`,
 		`- [Design tokens](${url.origin}/api/brand/tokens.json): colour design tokens as JSON`,
 		'',
 		'## Pages',

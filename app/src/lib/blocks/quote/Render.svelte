@@ -27,7 +27,7 @@
 	.quote-block blockquote {
 		margin: 0; color: var(--manual-ink);
 		font-size: clamp(1.15rem, 2vw, 1.4rem); font-weight: 400; line-height: 1.45;
-		letter-spacing: -.012em; text-wrap: pretty;
+		letter-spacing: 0em; text-wrap: pretty;
 	}
 	.quote-block.large blockquote { max-width: 26ch; font-size: clamp(1.6rem, 3.4vw, 2.6rem); font-weight: 400; line-height: 1.14; letter-spacing: var(--tracking-tight); text-wrap: balance; }
 	.quote-block figcaption { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 24px; font-size: var(--text-sm); }

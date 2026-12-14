@@ -11,6 +11,7 @@
 		IconExternalLink,
 		IconFolder,
 		IconGlobe,
+		IconLink,
 		IconLock,
 		IconPalette,
 		IconPhoto,
@@ -26,6 +27,8 @@
 	import ManualThemeColorField from '$lib/components/admin/ManualThemeColorField.svelte';
 	import AssetPickerModal from '$lib/components/admin/AssetPickerModal.svelte';
 	import { generateShades, contrastRatio } from '$lib/utils/colors';
+	import { getLocale } from '$lib/paraglide/runtime';
+	import ShareLinksPanel from './ShareLinksPanel.svelte';
 
 	const { data }: { data: PageData } = $props();
 
@@ -77,6 +80,7 @@
 	let originalString = $state(JSON.stringify($state.snapshot(s)));
 	// svelte-ignore state_referenced_locally
 	let originalWhitelist = $state((s.emailWhitelist ?? []).join('\n'));
+	const savedAccessMode = $derived((JSON.parse(originalString) as { accessMode?: AccessMode }).accessMode);
 	const isDirty = $derived(JSON.stringify(s) !== originalString || accessPassword.trim() !== '' || whitelistText !== originalWhitelist);
 	const manualLanguage = $derived((s.defaultLanguage === 'cs' ? 'cs' : 'en') as 'cs' | 'en');
 	const themeDefaults = {
@@ -87,7 +91,7 @@
 
 	const manualTheme = $derived.by(() => {
 		const mode = (s.manualThemeMode ?? 'light') as ManualThemeMode;
-		const accentLight = s.manualAccentColor || s.primaryColor || '#4A1204';
+		const accentLight = s.manualAccentColor || s.primaryColor || '#92234A';
 		const accentDark = s.manualAccentColorDark || accentLight;
 		const light = {
 			bg:      s.manualBackgroundColor     || themeDefaults.light.bg,
@@ -104,7 +108,7 @@
 		return { mode, accentLight, accentDark, light, dark, radius: radiusValue(s.manualBorderRadius) };
 	});
 	const primaryColorInputValue = $derived(
-		/^#[0-9a-fA-F]{6}$/.test(String(s.primaryColor ?? '')) ? String(s.primaryColor) : '#4A1204'
+		/^#[0-9a-fA-F]{6}$/.test(String(s.primaryColor ?? '')) ? String(s.primaryColor) : '#92234A'
 	);
 	const readinessItems = $derived([
 		{
@@ -272,8 +276,8 @@
 		const allAccentShades = unique(accentSeeds.flatMap((hex) => [hex, ...generateShades(hex).map((shade) => shade.hex)]));
 
 		// Light accent: readable on light backgrounds (contrast ≥ 3)
-		const accentLightOptions = readable(allAccentShades, [lightBg, lightSurface], 3, s.primaryColor ?? '#4A1204');
-		const accentLight = sample(accentLightOptions, s.primaryColor ?? '#4A1204');
+		const accentLightOptions = readable(allAccentShades, [lightBg, lightSurface], 3, s.primaryColor ?? '#92234A');
+		const accentLight = sample(accentLightOptions, s.primaryColor ?? '#92234A');
 
 		// Dark accent: use ALL brand shades, filter for contrast ≥ 3 on dark backgrounds
 		// Prefer brighter shades (lum > 0.18) — more visible on dark backgrounds
@@ -322,8 +326,14 @@
 		return { public: m.brand_access_public, password: m.brand_access_password, email_whitelist: m.brand_access_email_whitelist, token: m.brand_access_token }[mode]();
 	}
 
+	// Token-mode copy, inline per admin locale
+	const tokenText = getLocale() === 'cs'
+		? { card: 'Platné osobní odkazy', desc: 'Manuál otevře jen platný, nezrušený sdílený odkaz. Správci a editoři mají přístup vždy, ostatní přihlášení potřebují odkaz.' }
+		: { card: 'Valid personal links', desc: 'Only a valid, unrevoked shared link opens the manual. Admins and editors always have access; other signed-in users need a link.' };
+
 	function modeDescription(mode: AccessMode) {
-		return { public: m.brand_access_public_desc, password: m.brand_access_password_desc, email_whitelist: m.brand_access_email_whitelist_desc, token: m.brand_access_token_desc }[mode]();
+		if (mode === 'token') return tokenText.desc;
+		return { public: m.brand_access_public_desc, password: m.brand_access_password_desc, email_whitelist: m.brand_access_email_whitelist_desc }[mode]();
 	}
 
 	async function save() {
@@ -370,6 +380,7 @@
 	<div class="ap-topbar">
 		<div>
 			<h1 class="ap-title">{m.brand_title()}</h1>
+			<a class="admin-help-link" href="/admin/help/access" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k přístupu a sdílení (nová záložka)' : 'Access and sharing guide (new tab)'}</a>
 			<p class="ap-sub">{m.brand_sub()}</p>
 		</div>
 		<div class="ap-actions">
@@ -443,8 +454,8 @@
 					<span>{m.brand_primary_color()}</span>
 					<div class="color-input">
 						<input type="color" value={primaryColorInputValue} oninput={(e) => (s.primaryColor = (e.currentTarget as HTMLInputElement).value)} />
-						<input bind:value={s.primaryColor} class="mono" placeholder="#4A1204" />
-						<span class="swatch" style="background:{s.primaryColor ?? '#4A1204'}"></span>
+						<input bind:value={s.primaryColor} class="mono" placeholder="#92234A" />
+						<span class="swatch" style="background:{s.primaryColor ?? '#92234A'}"></span>
 					</div>
 				</label>
 				<div class="grid-two">
@@ -519,6 +530,12 @@
 					<select bind:value={s.defaultLanguage}>
 						<option value="en">English</option>
 						<option value="cs">Čeština</option>
+						{#each data.typofixLanguages.filter(({ code }) => code !== 'cs' && code !== 'en') as language (language.code)}
+							<option value={language.code}>{language.name} — {language.native}</option>
+						{/each}
+						{#if s.defaultLanguage && !['cs', 'en'].includes(s.defaultLanguage) && !data.typofixLanguages.some(({ code }) => code === s.defaultLanguage)}
+							<option value={s.defaultLanguage}>{s.defaultLanguage}</option>
+						{/if}
 					</select>
 					<small>{m.brand_lang_hint()}</small>
 				</label>
@@ -706,7 +723,7 @@
 									bind:value={s.manualAccentColor}
 									label={m.brand_accent()}
 									hint={m.brand_active_links_arrows_selected()}
-									placeholder={s.primaryColor ?? '#4A1204'}
+									placeholder={s.primaryColor ?? '#92234A'}
 									previewText="Aa"
 									checks={[{ label: m.brand_canvas(), against: manualTheme.light.bg, min: 3 }, { label: m.brand_cards(), against: manualTheme.light.surface, min: 3 }]}
 									{brandColors}
@@ -845,6 +862,11 @@
 						<strong>{modeLabel('email_whitelist')}</strong>
 						<span>{m.brand_approved_users()}</span>
 					</button>
+					<button type="button" class:active={s.accessMode === 'token'} onclick={() => (s.accessMode = 'token')}>
+						<IconLink size={18} stroke={1.75} />
+						<strong>{modeLabel('token')}</strong>
+						<span>{tokenText.card}</span>
+					</button>
 				</div>
 				<div class="access-note">
 					<strong>{modeLabel(s.accessMode)}</strong>
@@ -868,10 +890,7 @@
 					</label>
 				{/if}
 				{#if s.accessMode === 'token'}
-					<div class="warning-note">
-						<IconAlertTriangle size={15} stroke={2} />
-						{m.brand_secret_link_access_not()}
-					</div>
+					<ShareLinksPanel modeSaved={savedAccessMode === 'token'} />
 				{/if}
 			</div>
 		</section>
@@ -1006,9 +1025,9 @@
 	.direction-card strong { margin-top: auto; font-size: var(--text-sm); font-weight: 600; }
 	.direction-card small { color: var(--color-muted); font-size: var(--text-xs); line-height: 1.35; }
 	.direction-sample { font-size: 2rem; line-height: 1; }
-	.typography-sample.editorial .direction-sample { font-weight: 400; letter-spacing: -.04em; }
-	.typography-sample.neutral .direction-sample { font-weight: 500; letter-spacing: -.028em; }
-	.typography-sample.technical .direction-sample { font-weight: 600; letter-spacing: -.012em; }
+	.typography-sample.editorial .direction-sample { font-weight: 400; letter-spacing: 0em; }
+	.typography-sample.neutral .direction-sample { font-weight: 500; letter-spacing: 0em; }
+	.typography-sample.technical .direction-sample { font-weight: 600; letter-spacing: 0em; }
 	.layout-diagram { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; width: 100%; height: 40px; }
 	.layout-diagram i { grid-column: span 4; border-radius: 2px; background: var(--color-border-strong); }
 	.layout-sample.editorial .layout-diagram i:first-child { grid-column: span 5; }
@@ -1201,7 +1220,7 @@
 	.switch-row input { margin-top: .15rem; }
 	.switch-row strong, .switch-row small { display: block; }
 	.switch-row small { color: var(--color-muted); margin-top: .15rem; }
-	.access-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.access-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 	.access-grid button { min-height: 104px; padding: 12px; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; }
 	.access-grid strong { font-size: var(--text-base); color: inherit; }
 	.access-grid span { color: var(--color-muted); font-size: var(--text-xs); }
@@ -1218,9 +1237,14 @@
 		backdrop-filter: blur(10px); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: 0 12px 32px rgba(0,0,0,.12);
 	}
 	.save-bar span { display: flex; align-items: center; gap: 8px; color: var(--color-muted); font-size: var(--text-base); }
+	.section > *, .panel, .field, .brand-card, .health-card { min-width: 0; }
+	.field select { max-width: 100%; text-overflow: ellipsis; }
+	.section-meta p, .access-note span, .switch-row small { overflow-wrap: anywhere; }
+	.iframe-actions { flex-wrap: wrap; }
 	@media (max-width: 960px) {
-		.page { padding: 16px; }
-		.overview, .section { grid-template-columns: 1fr; }
+		.page { padding: var(--space-4); }
+		.overview, .section { grid-template-columns: minmax(0, 1fr); }
+		.section { padding-top: var(--space-6); }
 		.section-meta { max-width: 680px; }
 		.access-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.theme-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1233,7 +1257,18 @@
 		.theme-builder-head { flex-direction: column; }
 		.theme-builder-head .btn-auto { width: 100%; justify-content: center; }
 		.theme-column { padding: 12px; }
-		.radius-control { grid-template-columns: 1fr 72px auto; }
 		.save-bar { left: 1rem; right: 1rem; flex-direction: column; align-items: stretch; }
+		.save-bar .btn { min-height: var(--control-h-lg); }
+		.field input:not([type="color"]):not([type="range"]):not([type="checkbox"]), .field select,
+		.path-picker-btn, .iframe-actions .btn, .btn-auto, .btn-reset { min-height: var(--control-h-lg); }
+		.iframe-actions .btn { flex: 1 1 auto; justify-content: center; }
+		.color-input input[type="color"] { height: var(--control-h-lg); }
+		.mono { flex: 1 1 120px; max-width: none; }
+		.theme-builder-actions { width: 100%; }
+		.theme-builder-actions > * { flex: 1 1 0; justify-content: center; }
+		.switch-row { min-height: var(--control-h-lg); }
+		.switch-row input { width: 20px; height: 20px; flex-shrink: 0; }
+		.direction-card, .theme-mode-card, .access-grid button { min-height: 0; }
+		.radius-control { grid-template-columns: minmax(0, 1fr) 72px auto; }
 	}
 </style>

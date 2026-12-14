@@ -30,6 +30,6 @@
 	.card-img-wrap { aspect-ratio: 4/3; overflow: hidden; border-radius: var(--manual-radius); background: var(--manual-stage); }
 	.card-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
 	.card-body { display: flex; flex-direction: column; gap: 8px; }
-	.card-title { font-size: var(--text-md); font-weight: 500; letter-spacing: -.01em; color: var(--manual-ink); display: block; }
+	.card-title { font-size: var(--text-md); font-weight: 500; letter-spacing: 0em; color: var(--manual-ink); display: block; }
 	.card-desc { margin: 0; font-size: var(--text-sm); color: var(--manual-muted); line-height: 1.55; }
 </style>

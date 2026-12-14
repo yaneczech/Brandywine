@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { toast } from '$lib/ui/toast.svelte';
 	import type { PageData } from './$types';
+	import { invalidateAll } from '$app/navigation';
+	import { TYPOFIX_PROJECT } from '$lib/typofix/view';
 	import { getLocale, setLocale } from '$lib/paraglide/runtime';
 	import * as m from '$lib/paraglide/messages';
 	import WebhooksSection from './WebhooksSection.svelte';
@@ -73,7 +75,33 @@
 	];
 
 	const primaryCode    = $derived(s.defaultLanguage ?? 'en');
-	const langDefaults   = $derived(LANGUAGES.find(l => l.code === primaryCode) ?? LANGUAGES.find(l => l.code === 'en')!);
+	const typofixText = $derived(getLocale() === 'cs' ? {
+		pending: 'Uložte jazyk manuálu. Stav Typofix se poté aktualizuje.',
+		active: 'Aktivní sada',
+		off: 'Kontrola je vypnutá.',
+		needs_variant: 'Vyberte sadu pravidel pro tento jazyk.',
+		unsupported: 'Pro tento jazyk není dostupná sada.',
+		unavailable: 'Data pravidel se nepodařilo načíst.',
+		manage: 'Nastavit pravidla Typofix (nová záložka)',
+		conventions: 'Níže uvedené ruční konvence se ukládají samostatně. Kontrola textu a blok Sazba podle Typofix používají nastavení Typofix.',
+	} : {
+		pending: 'Save the manual language to refresh the Typofix status.',
+		active: 'Active rule set',
+		off: 'Checking is off.',
+		needs_variant: 'Choose a rule set for this language.',
+		unsupported: 'No rule set is available for this language.',
+		unavailable: 'The rule data could not be loaded.',
+		manage: 'Manage Typofix rules (new tab)',
+		conventions: 'The conventions below are stored separately. Text checking and the Typesetting rules block use Typofix settings.',
+	});
+
+	const manualLanguages = $derived([
+		...LANGUAGES,
+		...data.typofixLanguages.filter(({ code }) => !LANGUAGES.some((known) => known.code === code))
+			.map((language) => ({ ...language, rtl: false })),
+	].sort((a, b) => a.name.localeCompare(b.name, 'en')));
+	const legacyDefaults = $derived(LANGUAGES.find((language) => language.code === primaryCode));
+	const langDefaults = $derived(legacyDefaults ?? LANGUAGES.find((language) => language.code === 'en')!);
 
 	// Effective rules = stored overrides merged onto catalog defaults
 	const rules = $derived({
@@ -122,6 +150,7 @@
 			});
 			if (!res.ok) throw new Error((await res.json()).message ?? m.common_error());
 			original = JSON.stringify(s);
+			await invalidateAll();
 			toast.success(m.settings_saved());
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : m.common_error());
@@ -200,7 +229,10 @@
 							value={s.defaultLanguage ?? 'en'}
 							onchange={e => (s = { ...s, defaultLanguage: (e.currentTarget as HTMLSelectElement).value })}
 						>
-			{#each LANGUAGES as lang (lang.code)}
+			{#if !manualLanguages.some(({ code }) => code === primaryCode)}
+								<option value={primaryCode}>{primaryCode}</option>
+							{/if}
+							{#each manualLanguages as lang (lang.code)}
 								<option value={lang.code}>{lang.name} — {lang.native}{lang.rtl ? ' (RTL)' : ''}</option>
 							{/each}
 						</select>
@@ -210,6 +242,20 @@
 					</div>
 				</div>
 
+				<div class="field">
+					<p class="field-hint" aria-live="polite">
+						{#if primaryCode !== data.typofix.language}
+							<strong>Typofix</strong> · {typofixText.pending}
+						{:else if data.typofix.status === 'active'}
+							<strong>Typofix</strong> · {typofixText.active} {data.typofix.variant}
+						{:else}
+							<strong>Typofix</strong> · {typofixText[data.typofix.status]}
+						{/if}
+					</p>
+					<a class="admin-help-link" href="/admin/typography#typography-rules" target="_blank" rel="noopener">{typofixText.manage}</a>
+					{#if legacyDefaults}<p class="field-hint">{typofixText.conventions}</p>{/if}
+				</div>
+				{#if legacyDefaults}
 				<!-- Editable typography conventions -->
 				<div class="rules-block">
 					<div class="rules-header">
@@ -341,6 +387,7 @@
 					</div>
 
 				</div>
+				{/if}
 			</div>
 		</section>
 
@@ -430,6 +477,20 @@
 						</div>
 					</div>
 					<div class="lic-card">
+						<div class="lic-icon"><IconScale size={22} stroke={1.5} /></div>
+						<div>
+							<strong>{data.typofixSource.name} {data.typofixSource.version} · {data.typofixSource.license}</strong>
+							<p>{getLocale() === 'cs'
+								? 'Brandywine používá databázi pravidel mezinárodního týmu Typofix pro kontrolu textu, pravidla sazby a exporty. Hlavní řešitelé projektu na UMPRUM jsou Filip Blažek a Radek Sidun. Datové soubory přebíráme beze změny. Při použití zohledňujeme volbu sady, vypnutá pravidla a výjimky značky.'
+								: 'Brandywine uses the international Typofix team’s rule database for text checking, typesetting rules and exports. Filip Blažek and Radek Sidun are the project leads at UMPRUM. Source files are bundled unchanged. The integration applies the brand’s rule set, disabled rules and exceptions.'}</p>
+							<div class="lic-links">
+								<a href={data.typofixSource.url}>{getLocale() === 'cs' ? 'Zdrojová data' : 'Source data'}</a>
+								<a href={data.typofixSource.licenseUrl} rel="license">{data.typofixSource.license}</a>
+								<a href={TYPOFIX_PROJECT.url}>UMPRUM</a>
+							</div>
+						</div>
+					</div>
+					<div class="lic-card">
 						<div class="lic-icon"><IconLock size={22} stroke={1.5} /></div>
 						<div>
 							<strong>{m.settings_lic_privacy_title()}</strong>
@@ -459,7 +520,7 @@
 			</span>
 			<div class="unsaved-actions">
 				<button class="btn-discard" onclick={() => { s = { ...data.settings }; }}>{m.settings_discard()}</button>
-				<button class="btn-save-bar" onclick={save} disabled={saving}>
+				<button class="btn btn-primary btn-save-bar" onclick={save} disabled={saving}>
 					{saving ? '…' : m.settings_save()}
 				</button>
 			</div>
@@ -522,7 +583,7 @@
 .sections { padding: 0 32px 48px; }
 
 .section {
-	display:grid; grid-template-columns:260px 1fr; gap: 48px;
+	display:grid; grid-template-columns:260px minmax(0, 1fr); gap: 48px;
 	padding: 40px 0; border-bottom:1px solid var(--color-border);
 }
 .section:last-child { border-bottom:none; }
@@ -591,7 +652,7 @@ input:focus, select:focus { border-color: var(--color-border-focus); box-shadow:
 .btn-reset-rules:hover { color: var(--color-text); }
 
 .rule-row {
-	display:grid; grid-template-columns:90px 1fr;
+	display:grid; grid-template-columns:90px minmax(0, 1fr);
 	gap: 8px 16px; align-items:center;
 	padding: 8px 16px;
 	border-bottom:1px solid var(--color-border);
@@ -606,7 +667,7 @@ input:focus, select:focus { border-color: var(--color-border-focus); box-shadow:
 	display:flex; align-items:center; gap: 8px; flex-wrap:wrap;
 }
 .rule-inputs select {
-	width:auto; height:32px; font-size: var(--text-sm); flex-shrink:0;
+	width:auto; height:32px; font-size: var(--text-sm); flex: 0 1 auto;
 }
 .quote-inp {
 	width:52px !important; height:32px !important;
@@ -624,7 +685,7 @@ input:focus, select:focus { border-color: var(--color-border-focus); box-shadow:
 }
 
 /* ── Units grid ──────────────────────────────────────────────────────────── */
-.units-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap: 16px; }
+.units-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap: 16px; }
 
 /* ── License ─────────────────────────────────────────────────────────────── */
 .lic-cards { display:flex; flex-direction:column; gap: 16px; }
@@ -644,16 +705,41 @@ input:focus, select:focus { border-color: var(--color-border-focus); box-shadow:
 .dizen-logo { height:32px; width:auto; display:block; }
 
 
+/* ── Intrinsic-width guards (long <option> labels must not widen the page) ─ */
+.page, .sections, .section, .section-meta, .section-fields, .field,
+.rules-block, .rule-row, .rule-inputs, .units-grid > *, .lic-card > div { min-width: 0; }
+select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.section-meta p, .field-hint, .dev-hint span, .lic-card p { overflow-wrap: anywhere; }
+.dev-hint code { word-break: break-all; }
+
 /* ── Responsive ──────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
-	.units-grid { grid-template-columns:1fr; }
+	.units-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 768px) {
-	.topbar, .sections { padding-left: 16px; padding-right: 16px; }
-	.anchor-nav { padding: 0 16px; }
-	.unsaved-bar { left:0; padding: 8px 16px; }
-	.section { grid-template-columns:1fr; gap: 16px; padding: 28px 0; }
-	.rule-row { grid-template-columns:1fr; }
-	.rule-inputs select { flex:1; }
+	.topbar, .sections { padding-left: var(--space-4); padding-right: var(--space-4); }
+	.topbar { padding-top: var(--space-6); margin-bottom: var(--space-4); }
+	.topbar-actions, .topbar-actions .btn { width: 100%; }
+	.topbar-actions .btn { min-height: var(--control-h-lg); justify-content: center; }
+	.anchor-nav { padding: 0 var(--space-2); }
+	.anav-item { display: inline-flex; align-items: center; min-height: var(--control-h-lg); margin-bottom: -1px; }
+	.unsaved-bar {
+		left: 0; padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+		flex-wrap: wrap; gap: var(--space-2);
+	}
+	.unsaved-actions { flex: 1 1 auto; justify-content: flex-end; }
+	.btn-discard, .btn-save-bar { min-height: var(--control-h-lg); }
+	.sections { padding-bottom: calc(var(--space-16) + var(--space-8)); }
+	.section { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: var(--space-8) 0; }
+	input[type="text"], select { height: var(--control-h-lg); }
+	.rules-header { min-height: var(--control-h-lg); padding: 0 var(--space-3); }
+	.btn-reset-rules { min-height: var(--control-h-lg); }
+	.rule-row { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); gap: var(--space-2); }
+	.rule-inputs select { flex: 1 1 100%; width: 100%; height: var(--control-h-lg); }
+	.quote-inp { height: var(--control-h-lg) !important; flex: 0 0 52px; }
+	.rule-sep { flex: 1 1 auto; min-width: 0; text-align: center; }
+	.rule-preview { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+	.lic-links a { min-height: var(--control-h-lg); }
+	.lic-links { flex-wrap: wrap; }
 }
 </style>

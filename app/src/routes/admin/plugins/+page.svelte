@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { invalidateAll } from '$app/navigation';
 	import { ask } from '$lib/ui/dialog.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
@@ -65,6 +66,7 @@
 	<div class="ap-topbar">
 		<div>
 			<h1 class="ap-title">{m.admin_plugins()}</h1>
+			<a class="admin-help-link" href="/admin/help/plugins" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k pluginům (nová záložka)' : 'Plugin guide (new tab)'}</a>
 			<p class="ap-sub">{m.plugins_sub()}</p>
 		</div>
 		{#if data.installsAllowed}

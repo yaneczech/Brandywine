@@ -4,6 +4,14 @@ Binding rules for the admin and the public manual. Every rule is written so
 it can be checked, by hand or by the audit (`app/scripts/design-audit/`).
 When a rule has to be broken, a comment next to the code says why.
 
+## Typography constraint
+
+Never apply negative letter spacing. Respect native font widths, kerning
+and text shaping across headings, body copy, numerals, controls and previews.
+Use size, weight, measure and space around text to establish hierarchy.
+Preserve existing customer metadata when rendering a specimen. Use native
+spacing for any negative value. Check the rendered result at 320 CSS px.
+
 ## Character
 
 Brandywine is a frame for someone else's brand. It succeeds when the brand it
@@ -74,11 +82,18 @@ Rules:
 - Surfaces: `--manual-paper` / `--color-bg`, and `--manual-stage` only under
   brand material (images, logos, swatches, specimens).
 - **Brand accent** (`--manual-brand`, `--color-accent`): primary action, active
-  state, focus, data line. Never a surface fill or a heading colour.
+  state, focus, data line. Keep working surfaces and headings neutral.
+- **Two exceptions for identity.** Before the first chapter or content block,
+  the manual can use its own accent as a book cover. Choose readable foreground
+  text and respect configured imagery. On account screens the default Brandywine
+  identity uses raspberry wine (action `#92234A`, field `#721839`) with pearl
+  `#FCFAF7`. Hide the bottle motif when a customer supplies a logo. Never
+  overwrite an existing customer's palette when changing defaults.
 - **States** (info, success, warning, error): a 1 px rule, an icon or a label
   only. Never a tinted surface.
-- **Only violations are coloured** (a "don't", a bad example, a failed contrast
-  check). The correct state is ink.
+- **Examples** use ink for correct usage and red for violations.
+  In the contrast checker, show AA and AAA in success green and failures
+  in red. Keep a text label for both outcomes.
 
 ## Shape and depth
 
@@ -96,6 +111,7 @@ Rules:
 | switching views | underlined text tabs |
 | primary action | solid button in ink (admin: brand accent) |
 | secondary action | hairline button |
+| field with a trailing action | one control with the button flush at the top, end and bottom, rounding only the two outer corners of the button |
 | list of items, files, links | rows separated by rules |
 | notice | 1 px left rule in the state colour + icon |
 | showing brand material | stage (`--manual-stage`) with the corner radius |

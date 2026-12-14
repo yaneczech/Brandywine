@@ -61,6 +61,11 @@ fi
 
 if [ -x "$DIR/brandywine" ]; then
 	printf 'Brandywine is already downloaded in %s.\n' "$DIR"
+	# Downloads made before automatic backups lack the script and the
+	# Compose service that runs it; fetching the script alone would not help
+	if [ ! -f "$DIR/scripts/auto-backup.sh" ]; then
+		printf '%sThis copy predates automatic backups. A git checkout gets them with ./brandywine update;\notherwise download a fresh copy into another folder (BRANDYWINE_DIR).%s\n' "$DIM" "$RESET"
+	fi
 else
 	printf 'Downloading Brandywine %s into %s…\n' "$REF" "$DIR"
 	mkdir -p "$(dirname "$DIR")"

@@ -47,7 +47,42 @@ export function isValidWebhookUrl(value: unknown): value is string {
 	}
 }
 
-/** Send one event to one webhook and record the outcome on the webhook row. */
+const MAX_ERROR_LENGTH = 300;
+
+/**
+ * Why a delivery failed, in words an admin can act on: the HTTP status, an
+ * unfollowed redirect, a timeout, or the network error code (ECONNREFUSED,
+ * ENOTFOUND…) that `fetch` hides behind "fetch failed".
+ */
+export function describeDeliveryFailure(outcome: { status: number } | { thrown: unknown }): string {
+	if ('status' in outcome) {
+		const { status } = outcome;
+		return status >= 300 && status < 400 ? `HTTP ${status} (redirects are not followed)` : `HTTP ${status}`;
+	}
+	const e = outcome.thrown;
+	const name = e && typeof e === 'object' ? (e as { name?: unknown }).name : undefined;
+	if (name === 'TimeoutError' || name === 'AbortError') return `No response within ${TIMEOUT_MS / 1000} s`;
+	const cause = e instanceof Error ? (e.cause as { code?: unknown; message?: unknown } | undefined) : undefined;
+	const message = e instanceof Error ? e.message : String(e);
+	const detail = typeof cause?.code === 'string' ? cause.code : typeof cause?.message === 'string' ? cause.message : '';
+	const text = detail && !message.includes(detail) ? `${message} (${detail})` : message;
+	return text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH - 1)}…` : text;
+}
+
+/** Host of the webhook URL for logs; the path may carry a token */
+function logTarget(url: string): string {
+	try {
+		return new URL(url).host;
+	} catch {
+		return '(invalid URL)';
+	}
+}
+
+/**
+ * Send one event to one webhook and record the outcome on the webhook row.
+ * A failure is stored with the event name (`page.saved: HTTP 503`) so the admin
+ * sees which delivery failed, and logged on the server. Never throws.
+ */
 export async function deliver(hook: Webhook, event: string, data: unknown): Promise<{ status: number; error: string | null }> {
 	const body = JSON.stringify({ id: randomUUID(), event, createdAt: new Date().toISOString(), data });
 	let status = 0;
@@ -66,13 +101,20 @@ export async function deliver(hook: Webhook, event: string, data: unknown): Prom
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
 		status = res.status;
-		if (!res.ok) error = `HTTP ${res.status}`;
+		if (!res.ok) error = describeDeliveryFailure({ status: res.status });
+		await res.body?.cancel().catch(() => {}); // the response body is not used; free the connection
 	} catch (e) {
-		error = e instanceof Error ? e.message : String(e);
+		error = describeDeliveryFailure({ thrown: e });
 	}
-	await db.update(webhooks)
-		.set({ lastStatus: status, lastError: error, lastDeliveredAt: new Date() })
-		.where(eq(webhooks.id, hook.id));
+	if (error) console.warn(`[webhooks] ${event} → webhook ${hook.id} (${logTarget(hook.url)}) failed: ${error}`);
+	try {
+		await db.update(webhooks)
+			.set({ lastStatus: status, lastError: error ? `${event}: ${error}` : null, lastDeliveredAt: new Date() })
+			.where(eq(webhooks.id, hook.id));
+	} catch (e) {
+		// The outcome is still returned and logged; only the stored status is stale
+		console.error(`[webhooks] could not record the delivery result of webhook ${hook.id}:`, e);
+	}
 	return { status, error };
 }
 

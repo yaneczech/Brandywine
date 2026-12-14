@@ -1,14 +1,17 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import type { PageData } from './$types';
 	import { tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
+	import { manualPagePath } from '$lib/manual/paths';
 	import {
-		IconPlus, IconPencil, IconTrash, IconChevronRight, IconChevronDown,
-		IconBook2, IconEye, IconEyeOff, IconListCheck
+		IconPlus, IconPencil, IconTrash, IconChevronRight,
+		IconBook2, IconEye, IconEyeOff, IconListCheck, IconLetterCase
 	} from '$lib/icons';
 
 	const { data }: { data: PageData } = $props();
@@ -167,16 +170,6 @@
 		showCreate = false;
 	}
 
-	// ── Full path for display ─────────────────────────────────────────────────
-	function pageFullSlug(p: Page): string {
-		const parts: string[] = [];
-		let cur: Page | undefined = p;
-		while (cur && !cur.isLanding) {
-			parts.unshift(cur.slug);
-			cur = pages.find(x => x.id === cur!.parentId);
-		}
-		return '/manual/' + parts.join('/');
-	}
 </script>
 
 <svelte:head><title>{m.admin_manual()} · Brandywine</title></svelte:head>
@@ -186,6 +179,7 @@
 	<div class="page-header ap-topbar">
 		<div class="ap-left">
 			<h1 class="ap-title">{m.admin_manual()}</h1>
+			<a class="admin-help-link" href="/admin/help/pages" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k úpravám stránek (nová záložka)' : 'Page editing guide (new tab)'}</a>
 		</div>
 		<div class="ap-actions header-actions">
 			<a class="btn btn-secondary audit-link" href="/admin/manual/audit">
@@ -198,97 +192,122 @@
 					<span class="audit-badge warning">{data.auditCounts.warning}</span>
 				{/if}
 			</a>
-			<button class="btn btn-secondary" onclick={() => openCreate(null)}>
+			<button class="btn btn-primary" onclick={() => openCreate(null)}>
 				<IconPlus size={16} stroke={1.5} /> {m.manual_add_page()}
 			</button>
 		</div>
 	</div>
 
-
 	<!-- Tree -->
-	<div class="tree-card">
-		<!-- Landing (root) -->
-		{#if landing}
-			<div class="tree-root">
-				<div class="tree-row root-row">
-					<button class="expand-btn" onclick={() => toggleExpand('landing')} aria-label={m.common_expand()}>
-						{#if expanded.has('landing')}
-							<IconChevronDown size={14} />
-						{:else}
-							<IconChevronRight size={14} />
-						{/if}
+	{#if landing}
+		<div class="tree-card">
+			<div class="tree-row root-row">
+				<div class="row-main">
+					<button class="expand-btn" onclick={() => toggleExpand('landing')}
+						aria-expanded={expanded.has('landing')} aria-label="{m.common_expand()}: {landing.title}">
+						<span class="chev" class:open={expanded.has('landing')}><IconChevronRight size={14} stroke={1.75} /></span>
 					</button>
-					<span class="page-icon root-icon"><IconBook2 size={15} /></span>
-					<span class="page-title-text">{landing.title}</span>
-					<span class="page-slug muted">/manual</span>
-					<span class="spacer"></span>
-					<a href="/admin/manual/{landing.id}" class="btn-ghost sm" title={m.manual_edit_content()}>
-						<IconPencil size={14} /> {m.common_editor()}
+					<span class="root-icon" aria-hidden="true"><IconBook2 size={16} stroke={1.5} /></span>
+					<span class="row-text">
+						<a href="/admin/manual/{landing.id}" class="page-title-link root-title">{landing.title}</a>
+						<span class="page-slug">{manualPagePath(landing, pages)}</span>
+					</span>
+				</div>
+				<div class="row-actions" role="group" aria-label={landing.title}>
+					<a href="/admin/manual/{landing.id}" class="act act-labeled" title={m.manual_edit_content()}>
+						<IconPencil size={15} stroke={1.5} /> <span>{m.common_editor()}</span>
 					</a>
-					<button class="btn-ghost sm" onclick={() => openCreate(null)} title={m.manual_add_subpage()} aria-label={m.manual_add_subpage()}>
-						<IconPlus size={14} />
+					<button class="act" onclick={() => openCreate(null)} title={m.manual_add_subpage()} aria-label="{m.manual_add_subpage()}: {landing.title}">
+						<IconPlus size={15} stroke={1.5} />
 					</button>
 				</div>
+			</div>
 
-				{#if expanded.has('landing')}
+			{#if expanded.has('landing')}
+				{#if children(null).length}
 					<div class="subtree">
 						{@render pageList(null, 0)}
 					</div>
+				{:else}
+					<div class="tree-empty">
+						<EmptyState compact icon={IconBook2} title={m.manual_empty_sections()}>
+							{#snippet action()}
+								<button class="btn btn-secondary" onclick={() => openCreate(null)}>
+									<IconPlus size={16} stroke={1.5} /> {m.manual_add_subpage()}
+								</button>
+							{/snippet}
+						</EmptyState>
+					</div>
 				{/if}
-			</div>
-		{/if}
-	</div>
+			{/if}
+		</div>
+	{:else}
+		<EmptyState icon={IconBook2} title={m.manual_not_configured()}>
+			{#snippet action()}
+				<button class="btn btn-primary" onclick={() => openCreate(null)}>
+					<IconPlus size={16} stroke={1.5} /> {m.manual_add_page()}
+				</button>
+			{/snippet}
+		</EmptyState>
+	{/if}
 </div>
 
 <!-- Recursive page list snippet -->
 {#snippet pageList(parentId: string | null, depth: number)}
 	{#each children(parentId) as p (p.id)}
 		{@const hasChildren = children(p.id).length > 0}
-		<div class="tree-item" style="--depth: {depth}">
-			<div class="tree-row" class:disabled={!p.enabled}>
-				<div class="indent" style="width: {depth * 20}px"></div>
-				{#if hasChildren}
-					<button class="expand-btn" onclick={() => toggleExpand(p.id)} aria-label={m.common_expand()}>
-						{#if expanded.has(p.id)}
-							<IconChevronDown size={14} />
-						{:else}
-							<IconChevronRight size={14} />
-						{/if}
+		<div class="tree-item">
+			<div class="tree-row" class:is-hidden={!p.enabled} style="--depth: {depth + 1}">
+				<div class="row-main">
+					{#if hasChildren}
+						<button class="expand-btn" onclick={() => toggleExpand(p.id)}
+							aria-expanded={expanded.has(p.id)} aria-label="{m.common_expand()}: {p.title}">
+							<span class="chev" class:open={expanded.has(p.id)}><IconChevronRight size={14} stroke={1.75} /></span>
+						</button>
+					{:else}
+						<span class="expand-placeholder" aria-hidden="true"><span class="leaf-dot"></span></span>
+					{/if}
+
+					{#if renamingId === p.id}
+						<input
+							bind:this={renameInputEl}
+							class="rename-input"
+							aria-label={m.common_rename()}
+							bind:value={renameValue}
+							onkeydown={e => { if (e.key === 'Enter') renamePage(p.id); if (e.key === 'Escape') renamingId = null; }}
+							onblur={() => renamePage(p.id)}
+						/>
+					{:else}
+						<span class="row-text">
+							<span class="title-line">
+								<a href="/admin/manual/{p.id}" class="page-title-link">{p.title}</a>
+								{#if !p.enabled}<span class="hidden-mark" title={m.common_show()}><IconEyeOff size={13} stroke={1.75} /></span>{/if}
+							</span>
+							<span class="page-slug">{manualPagePath(p, pages)}</span>
+						</span>
+					{/if}
+				</div>
+
+				<div class="row-actions" role="group" aria-label={p.title}>
+					<a href="/admin/manual/{p.id}" class="act" title={m.manual_edit_blocks()} aria-label="{m.manual_edit_blocks()}: {p.title}">
+						<IconPencil size={15} stroke={1.5} />
+					</a>
+					<button class="act" onclick={() => startRename(p)} title={m.common_rename()} aria-label="{m.common_rename()}: {p.title}">
+						<IconLetterCase size={15} stroke={1.5} />
 					</button>
-				{:else}
-					<span class="expand-placeholder"></span>
-				{/if}
-
-				{#if renamingId === p.id}
-					<input
-						bind:this={renameInputEl}
-						class="rename-input"
-						bind:value={renameValue}
-						onkeydown={e => { if (e.key === 'Enter') renamePage(p.id); if (e.key === 'Escape') renamingId = null; }}
-						onblur={() => renamePage(p.id)}
-					/>
-				{:else}
-					<a href="/admin/manual/{p.id}" class="page-title-link">{p.title}</a>
-					<span class="page-slug muted">{pageFullSlug(p)}</span>
-				{/if}
-
-				<span class="spacer"></span>
-
-				<button class="btn-ghost sm" onclick={() => toggleEnabled(p)} title={p.enabled ? m.common_hide() : m.common_show()} aria-label={p.enabled ? m.common_hide() : m.common_show()}>
-					{#if p.enabled}<IconEye size={14} />{:else}<IconEyeOff size={14} />{/if}
-				</button>
-				<a href="/admin/manual/{p.id}" class="btn-ghost sm" title={m.manual_edit_blocks()} aria-label={m.manual_edit_blocks()}>
-					<IconPencil size={14} />
-				</a>
-				<button class="btn-ghost sm" onclick={() => startRename(p)} title={m.common_rename()} aria-label={m.common_rename()}>
-					Aa
-				</button>
-				<button class="btn-ghost sm" onclick={() => openCreate(p.id)} title={m.manual_add_subpage()} aria-label={m.manual_add_subpage()}>
-					<IconPlus size={14} />
-				</button>
-				<button class="btn-ghost sm danger" onclick={() => confirmDeleteId = p.id} title={m.common_delete()} aria-label={m.common_delete()}>
-					<IconTrash size={14} />
-				</button>
+					<button class="act" onclick={() => toggleEnabled(p)} disabled={saving}
+						title={p.enabled ? m.common_hide() : m.common_show()}
+						aria-label="{p.enabled ? m.common_hide() : m.common_show()}: {p.title}">
+						{#if p.enabled}<IconEye size={15} stroke={1.5} />{:else}<IconEyeOff size={15} stroke={1.5} />{/if}
+					</button>
+					<button class="act" onclick={() => openCreate(p.id)} title={m.manual_add_subpage()} aria-label="{m.manual_add_subpage()}: {p.title}">
+						<IconPlus size={15} stroke={1.5} />
+					</button>
+					<span class="act-sep" aria-hidden="true"></span>
+					<button class="act danger" onclick={() => confirmDeleteId = p.id} title={m.common_delete()} aria-label="{m.common_delete()}: {p.title}">
+						<IconTrash size={15} stroke={1.5} />
+					</button>
+				</div>
 			</div>
 
 			{#if hasChildren && expanded.has(p.id)}
@@ -339,40 +358,100 @@
 </ConfirmDialog>
 
 <style>
-.page { max-width: 860px; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
+.page { max-width: 920px; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
+/* ── Tree ─────────────────────────────────────────────────────────────── */
 .tree-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-xs); }
-.tree-row { display: flex; align-items: center; gap: 8px; padding: 0 var(--space-3); min-height: 44px; border-bottom: 1px solid var(--color-border); }
-.tree-row:last-child { border-bottom: none; }
-.tree-row:hover { background: var(--color-hover); }
-.tree-row.disabled { opacity: 0.5; }
-.root-row { background: var(--color-bg); font-weight: 500; }
-.subtree { border-top: 1px solid var(--color-border); }
-.expand-btn { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--color-muted); border-radius: var(--radius-sm); flex-shrink: 0; padding: 0; }
-.expand-btn:hover { background: var(--color-hover); color: var(--color-text); }
-.expand-placeholder { width: 20px; flex-shrink: 0; }
-.page-icon { display: flex; align-items: center; color: var(--color-muted); flex-shrink: 0; }
-.root-icon { color: var(--color-accent); }
-.page-title-text { font-size: var(--text-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
-.page-title-link { display: inline-flex; align-items: center; min-height: 24px; font-size: var(--text-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; color: var(--color-text); text-decoration: none; }
-.page-title-link:hover { text-decoration: underline; text-decoration-color: var(--color-border-strong); text-underline-offset: 3px; }
-.page-slug { font-size: var(--text-xs); color: var(--color-placeholder); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.indent { flex-shrink: 0; }
-.spacer { flex: 1; }
-.muted { color: var(--color-muted); }
-.rename-input { flex: 1; border: 1px solid var(--color-accent); border-radius: var(--radius-sm); padding: .2rem 8px; font-size: var(--text-base); outline: none; background: var(--color-surface); color: var(--color-text); }
+.tree-row {
+	--indent: calc(min(var(--depth, 0), 6) * 20px);
+	display: flex; align-items: center; gap: var(--space-3);
+	padding: 8px var(--space-3) 8px calc(var(--space-3) + var(--indent));
+	min-height: 56px; border-bottom: 1px solid var(--color-border);
+	transition: background var(--dur-fast) var(--ease);
+}
+.tree-card > .subtree { margin-bottom: -1px; } /* last row border merges into card edge */
+.tree-row:hover, .tree-row:focus-within { background: var(--color-hover); }
+.root-row { background: var(--color-surface-raised); border-bottom: 1px solid var(--color-border); }
+.root-row:hover, .root-row:focus-within { background: var(--color-surface-raised); }
 
-/* Buttons */
+.row-main { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.expand-btn {
+	width: 28px; height: 28px; display: grid; place-items: center; flex-shrink: 0;
+	border: none; background: none; padding: 0; cursor: pointer;
+	color: var(--color-muted); border-radius: var(--radius-sm);
+}
+.expand-btn:hover { background: var(--color-surface); color: var(--color-text); box-shadow: 0 0 0 1px var(--color-border); }
+.chev { display: grid; place-items: center; transition: transform var(--dur-fast) var(--ease); }
+.chev.open { transform: rotate(90deg); }
+.expand-placeholder { width: 28px; height: 28px; display: grid; place-items: center; flex-shrink: 0; }
+.leaf-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--color-border-strong); }
+.root-icon { display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: var(--radius); background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-border); color: var(--color-accent); }
+
+.page-title-link {
+	min-width: 0; font-size: var(--text-base); font-weight: 500; letter-spacing: var(--tracking-snug);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+	color: var(--color-text); text-decoration: none; border-radius: var(--radius-xs);
+}
+.root-title { font-weight: 600; }
+.page-title-link:hover { text-decoration: underline; text-decoration-color: var(--color-border-strong); text-underline-offset: 3px; }
+.page-slug { font-size: var(--text-xs); color: var(--color-muted); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-hidden .page-title-link { color: var(--color-muted); }
+.is-hidden .page-slug { text-decoration: line-through; text-decoration-color: var(--color-border-strong); }
+.hidden-mark { display: inline-flex; flex-shrink: 0; color: var(--color-warning); }
+
+.rename-input {
+	flex: 1; min-width: 0; height: 34px; padding: 0 10px;
+	border: 1px solid var(--color-border-focus); border-radius: var(--radius);
+	box-shadow: var(--focus-ring); font-size: var(--text-base);
+	outline: none; background: var(--color-surface); color: var(--color-text);
+}
+
+/* Row actions: always visible, 32px targets, labelled per page */
+.row-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.act {
+	display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+	min-width: 32px; height: 32px; padding: 0; flex-shrink: 0;
+	border: 1px solid transparent; border-radius: var(--radius); background: none;
+	color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 500;
+	text-decoration: none; cursor: pointer;
+	transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.act:hover:not(:disabled) { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text); box-shadow: var(--shadow-xs); }
+.act:focus-visible, .expand-btn:focus-visible, .page-title-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.act:disabled { opacity: .45; cursor: not-allowed; }
+.act.danger:hover:not(:disabled) { color: var(--color-danger); border-color: var(--color-danger-border); background: var(--color-danger-subtle); }
+.act-labeled { padding: 0 10px; border-color: var(--color-border); background: var(--color-surface); color: var(--color-text); }
+.act-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--color-border); }
+
+.tree-empty { padding: var(--space-5); }
+.tree-empty :global(.ui-empty) { border-color: var(--color-border); }
+
+@media (pointer: coarse) {
+	.act, .expand-btn, .expand-placeholder { min-width: 40px; height: 40px; }
+}
+
+@media (max-width: 640px) {
+	.tree-row {
+		--indent: calc(min(var(--depth, 0), 4) * 12px);
+		flex-wrap: wrap; row-gap: 4px; padding-right: var(--space-2);
+	}
+	.row-actions { width: 100%; padding-left: 36px; }
+	.act-sep { margin-left: auto; }
+	.root-row .row-actions { padding-left: 72px; }
+	.header-actions { width: 100%; }
+	.header-actions > :global(*) { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Header */
 .audit-link { text-decoration: none; gap: 8px; }
 .audit-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-xs); font-size: var(--text-2xs); font-weight: 500; font-variant-numeric: tabular-nums; }
 .audit-badge.error { background: var(--color-danger-subtle); color: var(--color-danger); }
 .audit-badge.warning { background: var(--color-warning-subtle); color: var(--color-warning); }
-.btn-ghost { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: none; border: none; border-radius: var(--radius-sm); font-size: var(--text-sm); cursor: pointer; color: var(--color-muted); }
-.btn-ghost:hover { background: var(--color-hover); color: var(--color-text); }
-.btn-ghost.sm { min-width: 24px; min-height: 24px; padding: 4px 8px; }
-.btn-ghost.danger:hover { color: var(--color-danger); }
-a.btn-ghost { text-decoration: none; }
+.muted { color: var(--color-muted); }
 
 .form-stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .field span { font-weight: 500; }
