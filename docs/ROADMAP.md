@@ -10,7 +10,7 @@ open an issue to discuss an item or propose a new one.
 
 ## Already in place
 
-- Public brand manual with a page tree, 35 content block types, chapter
+- Public brand manual with a page tree, 36 content block types, chapter
   numbering, light/dark/toggle themes, brand fonts and card covers
 - Manual audit (empty blocks, missing alt text, broken files, contrast,
   duplicate anchors) and a Markdown / `llms.txt` / MCP export for AI tools

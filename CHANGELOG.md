@@ -6,34 +6,80 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-14
+
+Update with `./brandywine update`, which also brings the new
+`docker-compose.yml`. If you pull the images by hand instead, add
+`ADDRESS_HEADER: X-Forwarded-For` and `XFF_DEPTH: "1"` to the app service
+first; without them every visitor shares one rate limit.
+
 ### Added
 
-- Versioned brand manual releases with draft previews, history and rollback.
+- Rate limiting for sign-in, password reset, magic links, the manual password
+  and share links, with counters in Redis and an in-process fallback;
+  `RATE_LIMIT=off` turns it off for local testing
+
+### Changed
+
+- The default logo and favicon use the raspberry wine of the Brandywine
+  identity instead of the earlier brown
+
+### Fixed
+
+- Behind Caddy the app saw every visitor with the same address;
+  `docker-compose.yml` now reads the client address from `X-Forwarded-For`
+
+## [0.2.0] - 2026-12-14
+
+Brandywine is pre-1.0. Back up with `./brandywine backup` before updating;
+the update runs migrations 0033 to 0036.
+
+### Added
+
+- Versioned brand manual releases with draft previews, history and rollback
 - Typofix checks for formatted text, a reader-facing typesetting block, and
-  language-specific rules in Markdown and MCP.
-- Searchable Czech and English help with links from the editor and settings.
-- Read-only MCP tools for colors, typography, pages and full-manual export.
-
-
-- One-line installer (`install.sh`) and an interactive `./brandywine install`
-  wizard: checks the machine, asks for a domain or local use, checks DNS and
-  ports, optionally sets up e-mail, generates secrets and starts everything
-- Welcome wizard after the first account: brand name, colour, logo, manual
-  language, access and an optional example manual in the brand's colours
+  language-specific rules in Markdown and MCP
+- Searchable Czech and English help with links from the editor and settings
+- Read-only MCP tools for colors, typography, pages and full-manual export
 - Raspberry Pi guide in `docs/INSTALL.md` and `compose.small.yml`, optional
   settings for small servers with light use (modest PostgreSQL memory, media
   processing yields to page views, capped Docker logs, fewer disk writes)
 - Security guide for public installations in an office network
   (`docs/hardening.md`): network isolation, SSH, firewall, updates, admin
   limited to the office, backups
-- Ready-made app and worker images published to GitHub Container Registry on
-  every release; installs fall back to building from source
-- `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`
-  checks migrations against the installed version
 - Optional automatic backups (`COMPOSE_PROFILES=backup`): a scheduled,
   verified snapshot in the `./brandywine backup` format with retention,
   a freshness healthcheck and status in `./brandywine doctor`; paused
   during `./brandywine restore`
+- Media processing that survives restarts: every preview and conversion is
+  tracked in the database with its state, retried, and re-queued if Redis
+  loses it; previews missing from earlier versions are generated again
+- Edits to a manual block name the version they started from; a conflicting
+  edit from another tab is refused instead of overwriting it
+
+### Changed
+
+- ioredis 6 and current minor versions of the app and worker dependencies
+
+### Fixed
+
+- Editing blocks on a phone
+
+## [0.1.0] - 2026-09-27
+
+First public release.
+
+### Added
+
+- One-line installer (`install.sh`) and an interactive `./brandywine install`
+  wizard: checks the machine, asks for a domain or local use, checks DNS and
+  ports, optionally sets up e-mail, generates secrets and starts everything
+- Welcome wizard after the first account: brand name, colour, logo, manual
+  language, access and an optional example manual in the brand's colours
+- Ready-made app and worker images published to GitHub Container Registry on
+  every release; installs fall back to building from source
+- `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`
+  checks migrations against the installed version
 - Plugins: compiled plugins in the installation's `plugins/` folder, and
   runtime plugins uploaded as a zip in Admin → Plugins that work without a
   rebuild (blocks with generated editors, admin pages, API routes, event
@@ -76,3 +122,7 @@ releases may include breaking changes, listed under **Changed**.
 - Development servers leaked database connections on hot reload
 - The worker's path guard used a different default upload folder than the
   rest of the worker
+
+[0.2.1]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.1
+[0.2.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.0
+[0.1.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.1.0

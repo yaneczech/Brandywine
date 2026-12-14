@@ -5,12 +5,22 @@ import { users } from '$db/schema';
 import { eq } from 'drizzle-orm';
 import { verifyPassword, createSession } from '$server/auth';
 import { emit } from '$server/events';
+import * as m from '$lib/paraglide/messages';
+import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes, tooManyRequests } from '$server/rate-limit';
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+export const POST: RequestHandler = async (event) => {
+	const { request, cookies } = event;
 	const body = await request.json().catch(() => null);
 	if (!body || typeof body !== 'object') error(400, 'Invalid JSON');
 	const { email, password } = body as { email?: string; password?: string };
 	if (!email || !password) error(400, 'Email and password required');
+
+	const ip = clientAddress(event);
+	const limit = await checkRateLimits([
+		[RATE_LIMITS.loginByIp, [ip]],
+		[RATE_LIMITS.loginByAccount, [ip, email]]
+	]);
+	if (!limit.ok) return tooManyRequests(limit.retryAfter, m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }));
 
 	const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 	if (!user?.passwordHash) error(401, 'Invalid credentials');

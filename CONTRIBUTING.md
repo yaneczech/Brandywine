@@ -76,6 +76,21 @@ the PR.
 - One logical change per commit; rebase on `main` before opening the PR.
 - Fill in the pull request template. A maintainer reviews within a few days.
 
+## Releasing
+
+For maintainers:
+
+1. Move the entries under **Unreleased** in `CHANGELOG.md` to a new
+   `## [x.y.z] - YYYY-MM-DD` section and add its link at the bottom.
+2. Set `version` in `app/package.json` and `worker/package.json` (and their
+   lock files) to `x.y.z`.
+3. Merge, then tag the merge commit `vx.y.z` and push the tag.
+
+The Release images workflow publishes the app and worker images
+(`x.y.z`, `x.y`, `latest`) and then the GitHub Release with that changelog
+section as its notes. The installer and `./brandywine update` follow the
+latest release.
+
 ## License
 
 Brandywine is licensed under the [Apache License 2.0](LICENSE). By

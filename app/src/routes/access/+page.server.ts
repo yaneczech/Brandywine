@@ -15,10 +15,12 @@ import {
 	safeReturnPath,
 	verifyManualPassword
 } from '$server/manual-access';
+import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes } from '$server/rate-limit';
 
 const COOKIE_MAX_AGE = 60 * 60 * 12;
 
-export const load: PageServerLoad = async ({ cookies, url }) => {
+export const load: PageServerLoad = async (event) => {
+	const { cookies, url } = event;
 	const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
 	const returnTo = safeReturnPath(url.searchParams.get('return'));
 	const mode = settings?.accessMode ?? 'public';
@@ -39,6 +41,16 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 	if (mode === 'token' && brandData) {
 		const token = url.searchParams.get('token');
 		if (token) {
+			const limit = await checkRateLimits([[RATE_LIMITS.shareLinkByIp, [clientAddress(event)]]]);
+			if (!limit.ok) {
+				event.setHeaders({ 'Retry-After': String(limit.retryAfter) });
+				return {
+					...brandData,
+					mode: 'token' as const,
+					linkState: 'limited' as const,
+					limitMessage: m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }, { locale: brandData.language })
+				};
+			}
 			const link = await findActiveManualShareLink(token);
 			if (link?.expiresAt) {
 				cookies.set(MANUAL_SHARE_COOKIE, token, {
@@ -66,13 +78,19 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies }) => {
+	default: async (event) => {
+		const { request, cookies } = event;
 		const form = await request.formData();
 		const password = form.get('password')?.toString() ?? '';
 		const returnTo = safeReturnPath(form.get('returnTo')?.toString());
 		const [settings] = await db.select().from(brandSettings).where(eq(brandSettings.id, 1));
 
 		if (!settings || settings.accessMode !== 'password') redirect(302, returnTo);
+		const limit = await checkRateLimits([[RATE_LIMITS.manualPasswordByIp, [clientAddress(event)]]]);
+		if (!limit.ok) {
+			const locale = toManualLanguage(settings.defaultLanguage);
+			return fail(429, { error: m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }, { locale }), returnTo });
+		}
 		if (!password || !(await verifyManualPassword(password, settings.accessPassword))) {
 			await new Promise((resolve) => setTimeout(resolve, 300));
 			const locale = toManualLanguage(settings.defaultLanguage);

@@ -14,11 +14,19 @@ import { eq } from 'drizzle-orm';
 import { createMagicToken } from '$server/auth';
 import { sendEmail, getAppUrl, actionEmail } from '$server/email';
 import * as m from '$lib/paraglide/messages';
+import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes, tooManyRequests } from '$server/rate-limit';
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async (event) => {
+	const { request } = event;
 	const body = await request.json().catch(() => null);
 	const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
 	if (!email) error(400, 'Email required');
+
+	const limit = await checkRateLimits([
+		[RATE_LIMITS.emailLinkByIp, [clientAddress(event)]],
+		[RATE_LIMITS.emailLinkByAccount, [email]]
+	]);
+	if (!limit.ok) return tooManyRequests(limit.retryAfter, m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }));
 
 	const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
