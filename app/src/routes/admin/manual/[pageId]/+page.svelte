@@ -809,14 +809,12 @@
 		padding: 20px;
 	}
 	.config-panel {
-		position: fixed;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		z-index: 50;
-		width: min(420px, 100vw);
-		height: 100vh;
-		box-shadow: -20px 0 50px rgba(0,0,0,.16);
+		position: static;
+		width: 100%;
+		height: auto;
+		border-left: 0;
+		border-top: 1px solid var(--color-border);
+		overflow: visible;
 	}
 }
 

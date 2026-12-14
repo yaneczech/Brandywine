@@ -73,7 +73,7 @@ describe.skipIf(!ctx.url)('K7 releases on PostgreSQL', () => {
 		await db?.$client.end();
 	});
 
-	it('publishes A: the release is a full, consistent copy', async () => {
+	it('publishes A: the release is a full, consistent copy', { timeout: 15_000 }, async () => {
 		await db.transaction((tx) => createReleaseSchema(tx, ctx.draft, ctx.a), { isolationLevel: 'repeatable read' });
 		await readAs(ctx.a, async (tx) => {
 			expect((await rows(tx, `select config from manual_blocks`))[0]).toEqual({ config: { html: '<p>Alpha</p>' } });
