@@ -16,6 +16,9 @@ releases may include breaking changes, listed under **Changed**.
 - Raspberry Pi guide in `docs/INSTALL.md` and `compose.small.yml`, optional
   settings for small servers with light use (modest PostgreSQL memory, media
   processing yields to page views, capped Docker logs, fewer disk writes)
+- Security guide for public installations in an office network
+  (`docs/hardening.md`): network isolation, SSH, firewall, updates, admin
+  limited to the office, backups
 - Ready-made app and worker images published to GitHub Container Registry on
   every release; installs fall back to building from source
 - `./brandywine uninstall [--purge]`; `update` follows releases; `doctor`

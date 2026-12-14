@@ -179,6 +179,10 @@ If the domain does not open from inside your home network but works from
 mobile data, your router does not support "NAT loopback"; it does not affect
 anyone else.
 
+**Before you open it to the internet**, read
+[Running Brandywine safely on a public address](hardening.md): above all,
+put the Pi in its own network so it cannot reach the office network.
+
 **Tunnels** such as Cloudflare Tunnel need no open ports and work behind
 CGNAT, but the installer does not set them up yet. Note that Cloudflare's free
 plan limits uploads to 100 MB per file, while Brandywine accepts up to 210 MB.
