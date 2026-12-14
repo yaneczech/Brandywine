@@ -6,11 +6,23 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-14
+
+Update with `./brandywine update`, which also brings the new
+`docker-compose.yml`. If you pull the images by hand instead, add
+`ADDRESS_HEADER: X-Forwarded-For` and `XFF_DEPTH: "1"` to the app service
+first; without them every visitor shares one rate limit.
+
 ### Added
 
 - Rate limiting for sign-in, password reset, magic links, the manual password
   and share links, with counters in Redis and an in-process fallback;
   `RATE_LIMIT=off` turns it off for local testing
+
+### Changed
+
+- The default logo and favicon use the raspberry wine of the Brandywine
+  identity instead of the earlier brown
 
 ### Fixed
 
@@ -111,5 +123,6 @@ First public release.
 - The worker's path guard used a different default upload folder than the
   rest of the worker
 
+[0.2.1]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.1
 [0.2.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.1.0
