@@ -12,6 +12,12 @@ export const TYPOFIX_PROJECT = {
 	url: 'https://www.umprum.cz/en/web/about-umprum/science-and-research/research-projects/european-typographic-proofreader',
 } as const;
 
+/** Typofix's own apps (Word add-in, InDesign plugin, web app), mentioned next to the credit. */
+export const TYPOFIX_APPS = {
+	url: 'https://typofix.org/download/',
+	names: 'Microsoft Word, Adobe InDesign, web app',
+} as const;
+
 export type TypofixViewStatus = 'active' | 'off' | 'needs_variant' | 'unsupported' | 'unavailable';
 
 export type TypofixViewVariant = { type: string; title: string; localName: string };
@@ -60,6 +66,21 @@ export type TypofixBlockViews = Record<string, TypofixRulesView[]>;
 export function blockLanguages(config: unknown): string[] {
 	const raw = config && typeof config === 'object' ? (config as Record<string, unknown>).languages : null;
 	return Array.isArray(raw) ? [...new Set(raw.filter(isLanguageCode))] : [];
+}
+
+export type BrandRule = { category?: string; rule: string; correct?: string; wrong?: string };
+
+/** The brand's own rules stored on a Typography rules block; rows without a rule are dropped. */
+export function brandRules(config: unknown): BrandRule[] {
+	const raw = config && typeof config === 'object' ? (config as Record<string, unknown>).brandRules : null;
+	if (!Array.isArray(raw)) return [];
+	const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+	return raw.flatMap((r) => {
+		if (!r || typeof r !== 'object') return [];
+		const o = r as Record<string, unknown>;
+		const rule = text(o.rule);
+		return rule ? [{ category: text(o.category) || undefined, rule, correct: text(o.correct) || undefined, wrong: text(o.wrong) || undefined }] : [];
+	});
 }
 
 /** UI language of the block, from the manual language ("cs", "cs-CZ", "en-GB" …); English otherwise. */

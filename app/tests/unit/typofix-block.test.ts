@@ -57,13 +57,10 @@ describe('reader view', () => {
 		expect(view.rules.length).toBeGreaterThan(0);
 	});
 
-	it('shows no binding rules or exceptions when ambiguous, unsupported or off', async () => {
-		const ambiguous = typofixRulesView(await resolveTypofix('cs', {}));
-		expect(ambiguous.status).toBe('needs_variant');
-		expect(ambiguous.candidates.length).toBe(2);
+	it('shows no binding rules or exceptions when unsupported or off', async () => {
 		const unsupported = typofixRulesView(await resolveTypofix('ja', { ja: { mode: 'auto', exceptions: ['X'] } }));
 		const off = typofixRulesView(await resolveTypofix('cs', { cs: { mode: 'off', variant: 'cs-CZ-x-01', exceptions: ['X'] } }));
-		for (const v of [ambiguous, unsupported, off]) {
+		for (const v of [unsupported, off]) {
 			expect(v.rules).toEqual([]);
 			expect(v.exceptions).toEqual([]);
 		}
@@ -179,7 +176,8 @@ describe('loading', () => {
 		const other = (await typofixViewForBlocks([{ id: 'b1', type: TYPOFIX_BLOCK_TYPE }], { defaultLanguage: 'en', typofix: CS }))?.b1[0];
 		expect(other?.language).toBe('en');
 		expect(other?.exceptions).toEqual([]);
-		expect(other?.status).toBe('needs_variant');
+		expect(other?.status).toBe('active');
+		expect(other?.variant?.type).toBe('en-GB');
 	});
 
 	it('falls back to English with no settings row', async () => {

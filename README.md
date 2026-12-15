@@ -92,9 +92,9 @@ yourself:
   feature previews
 - Text styles for light and dark backgrounds, with allowed text colours and
   their contrast
-- **Typofix**: typographic checks for formatted text — spaces, dashes,
-  quotation marks, units — with language-specific rules and a typesetting
-  block for readers
+- **Typofix**: typographic suggestions in the editor — spaces, dashes,
+  quotation marks, units — with language-specific rules, and a Typography
+  rules block that shows readers the Typofix rules next to the brand's own
 
 ### Edit, check, publish, roll back
 
@@ -270,7 +270,9 @@ Typofix is the work of an international team led by Filip Blažek and Radek Sidu
 as part of the [European Typographic Proofreader project at UMPRUM](https://www.umprum.cz/en/web/about-umprum/science-and-research/research-projects/european-typographic-proofreader).
 Brandywine bundles the source data unchanged, interprets the ECMAScript rules,
 and applies the manual’s rule selection and exceptions. See the
-[bundled license](./app/src/lib/server/typofix/data/LICENSE).
+[bundled license](./app/src/lib/server/typofix/data/LICENSE). Typofix also
+checks text outside Brandywine, as a
+[Word add-in, an InDesign plugin and a web app](https://typofix.org/download/).
 
 ---
 

@@ -4,8 +4,10 @@
 	 * applies only the ones the user ticks. Nothing changes automatically;
 	 * closing or rejecting keeps the original text. Strings are inline (en/cs).
 	 */
+	import { onMount } from 'svelte';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { applySuggestions, describeInvisibles, type TypofixSuggestion } from '$lib/typofix/shared';
+	import { typofixAvailable } from './typofix-status';
 
 	const { target }: { target: () => { html: string; apply: (html: string) => void } } = $props();
 
@@ -33,6 +35,11 @@
 			unavailable: 'Rule data is not available. Text stays unchanged.',
 		} as Record<string, string>,
 	};
+
+	// The button appears only when checking is on and has rules for the manual
+	// language; otherwise it would only ever say that there is nothing to do.
+	let available = $state(false);
+	onMount(() => { typofixAvailable().then((ok) => (available = ok)); });
 
 	let open = $state(false);
 	let loading = $state(false);
@@ -97,7 +104,9 @@
 			.replace(/\n/g, '⏎'));
 </script>
 
-<button type="button" title={t.title} aria-expanded={open} onclick={check}>Aa {t.button}</button>
+{#if available}
+	<button type="button" title={t.title} aria-expanded={open} onclick={check}>Aa {t.button}</button>
+{/if}
 
 {#if open}
 	<div class="typofix-panel" role="region" aria-label={t.title}>

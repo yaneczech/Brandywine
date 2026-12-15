@@ -1,10 +1,11 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
 	import { exampleParts } from '$lib/typofix/example-spaces';
-	import { viewLocale, TYPOFIX_PROJECT, type TypofixRulesView, type TypofixViewRule } from '$lib/typofix/view';
+	import { brandRules, viewLocale, TYPOFIX_APPS, TYPOFIX_PROJECT, type TypofixRulesView, type TypofixViewRule } from '$lib/typofix/view';
 
 	const { block, data }: BlockRenderProps = $props();
 	const views = $derived(data.typofixRules?.[block.id] ?? []);
+	const own = $derived(brandRules(block.config));
 
 	type Labels = Pick<(typeof TEXT)['en'] | (typeof TEXT)['cs'], 'before' | 'after' | 'example' | 'fixed' | 'narrow'>;
 
@@ -24,6 +25,8 @@
 			source: 'Full rule database', license: 'Licence', team: 'Typofix team · Project leads',
 			adaptation: 'This guide shows a selection of Typofix rules with short excerpts from the original examples. This guide uses the selected rule set and any exceptions set by the brand.',
 			missing: 'There are no everyday rules to show for this selection.',
+			own: 'Brand rules', category: 'Category', rule: 'Rule', correct: 'Right', wrong: 'Wrong',
+			apps: 'Typofix also checks text in Word, InDesign and in the browser',
 		},
 		cs: {
 			off: 'Tento manuál pravidla Typofix nepoužívá.',
@@ -39,7 +42,9 @@
 			set: 'Sada pravidel',
 			source: 'Úplná databáze pravidel', license: 'Licence', team: 'Tým Typofix · Hlavní řešitelé',
 			adaptation: 'Zdrojové soubory přebíráme beze změny. České pokyny vycházejí z pravidel Typofixu. Ukázky jsou vybrané z původních příkladů. Přehled se řídí vybranou sadou a výjimkami značky.',
-			missing: 'Pro tento výběr nejsou k zobrazení žádná základní pravidla.'
+			missing: 'Pro tento výběr nejsou k zobrazení žádná základní pravidla.',
+			own: 'Pravidla značky', category: 'Kategorie', rule: 'Pravidlo', correct: 'Správně', wrong: 'Špatně',
+			apps: 'Typofix kontroluje text i ve Wordu, InDesignu a v prohlížeči',
 		},
 	} as const;
 
@@ -112,12 +117,12 @@
 				</ul>
 			</section>
 		{/if}
-	{:else}
+	{:else if !own.length}
 		<p class="intro">{t[view.status]}</p>
 	{/if}
 {/snippet}
 
-{#if views.length}
+{#if views.length || own.length}
 	<div class="rules">
 		{#each views as view, index (view.language)}
 			{#if many}
@@ -130,9 +135,37 @@
 			{/if}
 		{/each}
 
+		{#if own.length}
+			<section class="own" aria-labelledby="tf-own-{block.id}">
+				<h3 id="tf-own-{block.id}">{t.own}</h3>
+				<div class="own-wrap">
+					<table>
+						<thead><tr>
+							{#if own.some((r) => r.category)}<th scope="col">{t.category}</th>{/if}
+							<th scope="col">{t.rule}</th>
+							{#if own.some((r) => r.correct)}<th scope="col">✓ {t.correct}</th>{/if}
+							{#if own.some((r) => r.wrong)}<th scope="col">✗ {t.wrong}</th>{/if}
+						</tr></thead>
+						<tbody>
+							{#each own as r, i (i)}
+								<tr>
+									{#if own.some((x) => x.category)}<td class="cat">{r.category ?? ''}</td>{/if}
+									<td>{r.rule}</td>
+									{#if own.some((x) => x.correct)}<td>{r.correct ?? ''}</td>{/if}
+									{#if own.some((x) => x.wrong)}<td class="wrong">{r.wrong ?? ''}</td>{/if}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</section>
+		{/if}
+
+		{#if views.some((view) => view.status === 'active')}
 		<footer>
 			<p>{t.source} <a href={views[0].source.url} rel="external">{views[0].source.name} {views[0].source.version}</a> · {t.license} <a href={views[0].source.licenseUrl} rel="license external">{views[0].source.license}</a></p>
 			<p>{t.team} <a href={TYPOFIX_PROJECT.url} rel="external">{TYPOFIX_PROJECT.leadResearchers}</a></p>
+			<p><a href={TYPOFIX_APPS.url} rel="external">{t.apps}</a></p>
 			<details>
 				<summary>{t.details}</summary>
 				<p>{t.adaptation}</p>
@@ -143,6 +176,7 @@
 				{/each}
 			</details>
 		</footer>
+		{/if}
 	</div>
 {/if}
 
@@ -171,4 +205,10 @@
 	footer { padding-top: 12px; border-top: 1px solid var(--manual-border); color: var(--manual-muted); font-size: var(--text-sm); }
 	footer p + p { margin-top: 4px; }
 	footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+	.own-wrap { overflow-x: auto; }
+	.own table { width: 100%; border-collapse: collapse; }
+	.own th, .own td { text-align: start; vertical-align: top; padding: 8px 10px; border-top: 1px solid var(--manual-border); }
+	.own th { color: var(--manual-muted); font-size: var(--text-sm); font-weight: 500; }
+	.own .cat { color: var(--manual-muted); }
+	.own .wrong { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
 </style>

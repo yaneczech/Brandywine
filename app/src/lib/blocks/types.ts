@@ -149,6 +149,11 @@ export type BlockDefinition = {
 	shell?: boolean;
 	/** Renders brand data or defaults even with an empty config (landing page shows it) */
 	rendersWithoutConfig?: boolean;
+	/**
+	 * Kept so existing blocks still render, edit and export, but not offered
+	 * in the block picker any more (another block took over its job).
+	 */
+	retired?: boolean;
 	/** Fallback name/description when no `block_type_<type>` message exists */
 	label?: Partial<Record<'en' | 'cs', string>>;
 	description?: Partial<Record<'en' | 'cs', string>>;

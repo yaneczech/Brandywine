@@ -7,7 +7,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import WebhooksSection from './WebhooksSection.svelte';
 	import {
-		IconAlertTriangle, IconScale, IconLock, IconInfoCircle, IconRefresh
+		IconAlertTriangle, IconScale, IconLock, IconInfoCircle
 	} from '$lib/icons';
 	import type { UnitDigital, UnitPrint, UnitType } from '$lib/db/schema/brand';
 
@@ -76,23 +76,21 @@
 
 	const primaryCode    = $derived(s.defaultLanguage ?? 'en');
 	const typofixText = $derived(getLocale() === 'cs' ? {
-		pending: 'Uložte jazyk manuálu. Stav Typofix se poté aktualizuje.',
-		active: 'Aktivní sada',
-		off: 'Kontrola je vypnutá.',
+		pending: 'Typografii hlídá Typofix podle jazyka manuálu; stav se ukáže po uložení.',
+		active: 'Typografii hlídá Typofix:',
+		off: 'Kontrola typografie je vypnutá.',
 		needs_variant: 'Vyberte sadu pravidel pro tento jazyk.',
-		unsupported: 'Pro tento jazyk není dostupná sada.',
+		unsupported: 'Typofix pro tento jazyk nemá pravidla.',
 		unavailable: 'Data pravidel se nepodařilo načíst.',
-		manage: 'Nastavit pravidla Typofix (nová záložka)',
-		conventions: 'Níže uvedené ruční konvence se ukládají samostatně. Kontrola textu a blok Sazba podle Typofix používají nastavení Typofix.',
+		manage: 'Nastavit v Typografii',
 	} : {
-		pending: 'Save the manual language to refresh the Typofix status.',
-		active: 'Active rule set',
-		off: 'Checking is off.',
+		pending: 'Typofix checks typography in the manual language; its status shows after saving.',
+		active: 'Typofix checks typography:',
+		off: 'Typography checking is off.',
 		needs_variant: 'Choose a rule set for this language.',
-		unsupported: 'No rule set is available for this language.',
+		unsupported: 'Typofix has no rules for this language.',
 		unavailable: 'The rule data could not be loaded.',
-		manage: 'Manage Typofix rules (new tab)',
-		conventions: 'The conventions below are stored separately. Text checking and the Typesetting rules block use Typofix settings.',
+		manage: 'Set up in Typography',
 	});
 
 	const manualLanguages = $derived([
@@ -102,34 +100,6 @@
 	].sort((a, b) => a.name.localeCompare(b.name, 'en')));
 	const legacyDefaults = $derived(LANGUAGES.find((language) => language.code === primaryCode));
 	const langDefaults = $derived(legacyDefaults ?? LANGUAGES.find((language) => language.code === 'en')!);
-
-	// Effective rules = stored overrides merged onto catalog defaults
-	const rules = $derived({
-		quoteOpen:    (s.localeRules as any)?.[primaryCode]?.quoteOpen    ?? langDefaults.quoteOpen,
-		quoteClose:   (s.localeRules as any)?.[primaryCode]?.quoteClose   ?? langDefaults.quoteClose,
-		dashStyle:    (s.localeRules as any)?.[primaryCode]?.dashStyle    ?? langDefaults.dashStyle,
-		decimalSep:   (s.localeRules as any)?.[primaryCode]?.decimalSep   ?? langDefaults.decimalSep,
-		thousandsSep: (s.localeRules as any)?.[primaryCode]?.thousandsSep ?? langDefaults.thousandsSep,
-		dateFormat:   (s.localeRules as any)?.[primaryCode]?.dateFormat   ?? langDefaults.dateFormat,
-		unitSpace:    (s.localeRules as any)?.[primaryCode]?.unitSpace    ?? langDefaults.unitSpace,
-		percentSpace: (s.localeRules as any)?.[primaryCode]?.percentSpace ?? langDefaults.percentSpace,
-	});
-
-	const hasOverrides = $derived(
-		Object.keys((s.localeRules as any)?.[primaryCode] ?? {}).length > 0
-	);
-
-	function setRule(key: string, value: string) {
-		const lr  = (s.localeRules as Record<string, any>) ?? {};
-		const cur = lr[primaryCode] ?? {};
-		s = { ...s, localeRules: { ...lr, [primaryCode]: { ...cur, [key]: value } } as any };
-	}
-
-	function resetRules() {
-		const lr = { ...(s.localeRules as Record<string, any>) ?? {} };
-		delete lr[primaryCode];
-		s = { ...s, localeRules: lr as any };
-	}
 
 	// ── Interface language (Paraglide JS) ─────────────────────────────────────
 	let currentLang = $state(getLocale());
@@ -245,149 +215,15 @@
 				<div class="field">
 					<p class="field-hint" aria-live="polite">
 						{#if primaryCode !== data.typofix.language}
-							<strong>Typofix</strong> · {typofixText.pending}
+							{typofixText.pending}
 						{:else if data.typofix.status === 'active'}
-							<strong>Typofix</strong> · {typofixText.active} {data.typofix.variant}
+							{typofixText.active} {data.typofix.variant}
 						{:else}
-							<strong>Typofix</strong> · {typofixText[data.typofix.status]}
+							{typofixText[data.typofix.status]}
 						{/if}
+						<a class="admin-help-link" href="/admin/typography#typography-rules" target="_blank" rel="noopener">{typofixText.manage}</a>
 					</p>
-					<a class="admin-help-link" href="/admin/typography#typography-rules" target="_blank" rel="noopener">{typofixText.manage}</a>
-					{#if legacyDefaults}<p class="field-hint">{typofixText.conventions}</p>{/if}
 				</div>
-				{#if legacyDefaults}
-				<!-- Editable typography conventions -->
-				<div class="rules-block">
-					<div class="rules-header">
-						<span class="rules-title">{m.settings_conventions()}</span>
-						{#if hasOverrides}
-							<button type="button" class="btn-reset-rules" onclick={resetRules}>
-								<IconRefresh size={11} stroke={2} />
-								{m.settings_reset_rules()}
-							</button>
-						{/if}
-					</div>
-
-					<!-- Quotes -->
-					<div class="rule-row">
-						<span class="rule-label">{m.settings_quotes()}</span>
-						<div class="rule-inputs">
-							<input
-								type="text" class="quote-inp"
-								value={rules.quoteOpen}
-								oninput={e => setRule('quoteOpen', (e.target as HTMLInputElement).value)}
-							/>
-							<span class="rule-sep">{m.settings_quote_text()}</span>
-							<input
-								type="text" class="quote-inp"
-								value={rules.quoteClose}
-								oninput={e => setRule('quoteClose', (e.target as HTMLInputElement).value)}
-							/>
-							<span class="rule-preview">{rules.quoteOpen}{m.settings_sample_text()}{rules.quoteClose}</span>
-						</div>
-					</div>
-
-					<!-- Dash -->
-					<div class="rule-row">
-						<span class="rule-label">{m.settings_dash()}</span>
-						<div class="rule-inputs">
-							<select
-								value={rules.dashStyle}
-								onchange={e => setRule('dashStyle', (e.currentTarget as HTMLSelectElement).value)}
-							>
-								<option value="en">{m.settings_dash_en()}</option>
-								<option value="em">{m.settings_dash_em()}</option>
-							</select>
-							<span class="rule-preview">1990{rules.dashStyle === 'em' ? '—' : '–'}2025</span>
-						</div>
-					</div>
-
-					<!-- Numbers -->
-					<div class="rule-row">
-						<span class="rule-label">{m.settings_numbers()}</span>
-						<div class="rule-inputs">
-							<select
-								value={rules.decimalSep}
-								onchange={e => setRule('decimalSep', (e.currentTarget as HTMLSelectElement).value)}
-							>
-								<option value=",">{m.settings_decimal_comma()}</option>
-								<option value=".">{m.settings_decimal_dot()}</option>
-							</select>
-							<select
-								value={rules.thousandsSep}
-								onchange={e => setRule('thousandsSep', (e.currentTarget as HTMLSelectElement).value)}
-							>
-								<option value=" ">{m.settings_thousands_space()}</option>
-								<option value=",">{m.settings_thousands_comma()}</option>
-								<option value=".">{m.settings_thousands_dot()}</option>
-								<option value="">{m.settings_thousands_none()}</option>
-							</select>
-							<span class="rule-preview">1{rules.thousandsSep}234{rules.decimalSep}50</span>
-						</div>
-					</div>
-
-					<!-- Date -->
-					<div class="rule-row">
-						<span class="rule-label">{m.settings_date()}</span>
-						<div class="rule-inputs">
-							<select
-								value={rules.dateFormat}
-								onchange={e => setRule('dateFormat', (e.currentTarget as HTMLSelectElement).value)}
-							>
-								<option value="D. M. YYYY">D. M. YYYY &nbsp;— cs/sk &nbsp;(1. 6. 2025)</option>
-								<option value="DD.MM.YYYY">DD.MM.YYYY — de/pl &nbsp;(01.06.2025)</option>
-								<option value="DD/MM/YYYY">DD/MM/YYYY — fr/uk &nbsp;(01/06/2025)</option>
-								<option value="MM/DD/YYYY">MM/DD/YYYY — en-US (06/01/2025)</option>
-								<option value="YYYY-MM-DD">YYYY-MM-DD — ISO 8601</option>
-								<option value="YYYY/MM/DD">YYYY/MM/DD — ja/zh &nbsp;(2025/06/01)</option>
-								<option value="YYYY. MM. DD.">YYYY. MM. DD. — hu</option>
-								<option value="D.M.YYYY">D.M.YYYY &nbsp;&nbsp;&nbsp;— fi &nbsp;&nbsp;&nbsp;(1.6.2025)</option>
-							</select>
-						</div>
-					</div>
-
-					<!-- Unit space -->
-					<div class="rule-row">
-						<span class="rule-label">{m.settings_unit_space()}</span>
-						<div class="rule-inputs">
-							<select
-								value={rules.unitSpace}
-								onchange={e => setRule('unitSpace', (e.currentTarget as HTMLSelectElement).value)}
-							>
-								<option value="nbsp">{m.settings_nbsp_unit()}</option>
-								<option value="nnbsp">{m.settings_nnbsp_unit()}</option>
-								<option value="none">{m.settings_no_space_unit()}</option>
-							</select>
-							<span class="rule-preview">
-								{#if rules.unitSpace === 'none'}10kg
-								{:else if rules.unitSpace === 'nnbsp'}10&#x202F;kg
-								{:else}10&nbsp;kg{/if}
-							</span>
-						</div>
-					</div>
-
-					<!-- Percent space -->
-					<div class="rule-row">
-						<span class="rule-label">{m.settings_percent()}</span>
-						<div class="rule-inputs">
-							<select
-								value={rules.percentSpace}
-								onchange={e => setRule('percentSpace', (e.currentTarget as HTMLSelectElement).value)}
-							>
-								<option value="nbsp">{m.settings_nbsp_percent()}</option>
-								<option value="nnbsp">{m.settings_nnbsp_percent()}</option>
-								<option value="none">{m.settings_no_space_percent()}</option>
-							</select>
-							<span class="rule-preview">
-								{#if rules.percentSpace === 'none'}10%
-								{:else if rules.percentSpace === 'nnbsp'}10&#x202F;%
-								{:else}10&nbsp;%{/if}
-							</span>
-						</div>
-					</div>
-
-				</div>
-				{/if}
 			</div>
 		</section>
 
@@ -628,62 +464,6 @@ input:focus, select:focus { border-color: var(--color-border-focus); box-shadow:
 }
 
 /* ── Rules block ─────────────────────────────────────────────────────────── */
-.rules-block {
-	background:var(--color-surface-raised);
-	border:1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	overflow:hidden;
-}
-
-.rules-header {
-	display:flex; align-items:center; justify-content:space-between;
-	padding: 8px 16px;
-	border-bottom:1px solid var(--color-border);
-	background:var(--color-surface);
-}
-.rules-title { font-size: var(--text-sm); font-weight: 600; }
-
-.btn-reset-rules {
-	display:inline-flex; align-items:center; gap: 4px;
-	font-size: var(--text-xs); color:var(--color-muted); background:none;
-	border:none; cursor:pointer; padding: 4px 0;
-	transition:color .15s;
-}
-.btn-reset-rules:hover { color: var(--color-text); }
-
-.rule-row {
-	display:grid; grid-template-columns:90px minmax(0, 1fr);
-	gap: 8px 16px; align-items:center;
-	padding: 8px 16px;
-	border-bottom:1px solid var(--color-border);
-}
-.rule-row:last-child { border-bottom:none; }
-
-.rule-label {
-	font-size: var(--text-sm); font-weight: 500;
-	color:var(--color-muted); line-height:1.3;
-}
-.rule-inputs {
-	display:flex; align-items:center; gap: 8px; flex-wrap:wrap;
-}
-.rule-inputs select {
-	width:auto; height:32px; font-size: var(--text-sm); flex: 0 1 auto;
-}
-.quote-inp {
-	width:52px !important; height:32px !important;
-	text-align:center; font-size: var(--text-lg) !important;
-	padding: 0 8px; letter-spacing:.01em;
-}
-.rule-sep {
-	font-size: var(--text-sm); color:var(--color-muted);
-}
-.rule-preview {
-	padding: 4px 8px;
-	background:var(--color-surface); border:1px solid var(--color-border);
-	border-radius: var(--radius); font-size: var(--text-base); font-family:Georgia, serif;
-	color:var(--color-text); white-space:nowrap; flex-shrink:0;
-}
-
 /* ── Units grid ──────────────────────────────────────────────────────────── */
 .units-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap: 16px; }
 
@@ -707,7 +487,7 @@ input:focus, select:focus { border-color: var(--color-border-focus); box-shadow:
 
 /* ── Intrinsic-width guards (long <option> labels must not widen the page) ─ */
 .page, .sections, .section, .section-meta, .section-fields, .field,
-.rules-block, .rule-row, .rule-inputs, .units-grid > *, .lic-card > div { min-width: 0; }
+.units-grid > *, .lic-card > div { min-width: 0; }
 select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .section-meta p, .field-hint, .dev-hint span, .lic-card p { overflow-wrap: anywhere; }
 .dev-hint code { word-break: break-all; }

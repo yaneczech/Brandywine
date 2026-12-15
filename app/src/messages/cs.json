@@ -480,7 +480,7 @@
 	"block_type_embed": "Video / embed",
 	"block_type_text_image": "Text + obrázek",
 	"block_type_links": "Odkazy a zdroje",
-	"block_type_typo_rules": "Typografická pravidla",
+	"block_type_typo_rules": "Typografická pravidla (starší blok)",
 	"block_type_color_ratio": "Poměry barev",
 	"block_type_contrast_checker": "Kontrola kontrastu",
 	"block_type_hotspots": "Obrázek s body",
