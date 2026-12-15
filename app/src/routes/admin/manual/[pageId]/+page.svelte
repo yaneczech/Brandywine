@@ -203,7 +203,7 @@
 		advanced: m.picker_group_advanced,
 	};
 	const PICKER_GROUPS = BLOCK_GROUPS
-		.map((group) => ({ label: GROUP_LABELS[group](), types: allBlockDefinitions().filter((d) => d.group === group).map((d) => d.type) }))
+		.map((group) => ({ label: GROUP_LABELS[group](), types: allBlockDefinitions().filter((d) => d.group === group && !d.retired).map((d) => d.type) }))
 		.filter((group) => group.types.length);
 
 	let pickerQuery = $state('');

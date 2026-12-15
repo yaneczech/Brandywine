@@ -8,6 +8,16 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Changed
 
+- One Typography rules block shows readers the Typofix rules and, below
+  them, the brand's own rules; the earlier Typographic rules block is no
+  longer offered for new content, existing ones keep working
+- The Typography button in text editors appears only when Typofix has rules
+  for the manual language
+- When several Typofix rule sets match the manual language (Czech: academic
+  and traditional), the first is used until another is chosen in Typography
+- Localization no longer shows the manual conventions (quotes, dashes,
+  separators, date format): nothing used them; Typofix covers typography
+
 - New installations start with the raspberry wine brand colour (`#92234A`)
   instead of the earlier brown; existing brands keep their colour
   (migration 0037)

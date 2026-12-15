@@ -4,10 +4,12 @@
 	 * variant, or switch checking off; brand exceptions and switched-off rules.
 	 * Each language keeps its own stored choice. Strings are inline (en/cs).
 	 */
+	import { resetTypofixAvailability } from './typofix-status';
 	import { onMount } from 'svelte';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { toast } from '$lib/ui/toast.svelte';
 	import type { TypofixMode, TypofixSettings } from '$lib/typofix/shared';
+	import { TYPOFIX_APPS } from '$lib/typofix/view';
 
 	type Identity = { type: string; language: string; region: string; title: string; localName: string };
 	type LangInfo = {
@@ -44,7 +46,7 @@
 			unsupported: 'Pro tento jazyk Typofix nemá pravidla. Text zůstane beze změny.',
 			unavailable: 'Data pravidel nejsou dostupná. Text zůstane beze změny.',
 		} as Record<string, string | ((n: number) => string)>,
-		source: 'Zdroj dat', licence: 'licence',
+		source: 'Zdroj dat', licence: 'licence', apps: 'Typofix také jako doplněk pro Word, plugin pro InDesign a webová aplikace',
 		example: 'Příklad',
 	} : {
 		title: 'Typography rules (Typofix)',
@@ -63,7 +65,7 @@
 			unsupported: 'Typofix has no rules for this language. Text stays unchanged.',
 			unavailable: 'Rule data is not available. Text stays unchanged.',
 		} as Record<string, string | ((n: number) => string)>,
-		source: 'Data source', licence: 'licence',
+		source: 'Data source', licence: 'licence', apps: 'Typofix is also a Word add-in, an InDesign plugin and a web app',
 		example: 'Example',
 	};
 
@@ -149,6 +151,7 @@
 			});
 			if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? t.error);
 			adopt(await res.json());
+			resetTypofixAvailability();
 			toast.success(t.saved);
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : t.error);
@@ -246,6 +249,7 @@
 		<p class="hint source">
 			{t.source}: <a href={data.source.url} target="_blank" rel="noopener noreferrer">{data.source.name} {data.source.version}</a>,
 			{t.licence} <a href={data.source.licenseUrl} target="_blank" rel="noopener noreferrer">{data.source.license}</a>
+			· <a href={TYPOFIX_APPS.url} target="_blank" rel="noopener noreferrer">{t.apps}</a>
 		</p>
 	{:else}
 		<span class="ui-spinner" aria-hidden="true"></span>

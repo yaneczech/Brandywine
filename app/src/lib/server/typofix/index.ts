@@ -20,7 +20,7 @@ import {
 	describeInvisibles, languageSetting, splitHtml,
 	isLanguageCode, type TypofixLanguageSetting, type TypofixMode, type TypofixSuggestion,
 } from '$lib/typofix/shared';
-import { TYPOFIX_PROJECT, blockLanguages, readerRules, type TypofixBlockViews, type TypofixRulesView, type TypofixViewVariant } from '$lib/typofix/view';
+import { TYPOFIX_APPS, TYPOFIX_PROJECT, blockLanguages, readerRules, type TypofixBlockViews, type TypofixRulesView, type TypofixViewVariant } from '$lib/typofix/view';
 
 /**
  * Credit for the vendored data. Every value is recorded in ./README.md and
@@ -284,7 +284,9 @@ export async function resolveTypofix(language: string, storedSettings: unknown):
 	let code: string | null = null;
 	if (setting.mode === 'manual') code = setting.variant;
 	else if (setting.variant && ctx.candidates.some((c) => c.type === setting.variant)) code = setting.variant;
-	else if (ctx.candidates.length === 1) code = ctx.candidates[0].type;
+	// Several sets for one language (Czech: academic x-01, traditional x-02):
+	// start with the first so checking works without setup; Typography can switch it.
+	else if (ctx.candidates.length) code = [...ctx.candidates].sort((a, b) => a.type.localeCompare(b.type))[0].type;
 
 	if (code) ctx.variant = catalog.find((c) => c.type === code) ?? null;
 	if (setting.mode === 'off') return { ...ctx, status: 'off' };
@@ -500,7 +502,7 @@ export function typofixBlockMarkdown(ctx: TypofixContext, selected?: string[], r
 		`Typofix typesetting rules for manual language ${ctx.language}: ${ctx.variant ? label(ctx.variant) : 'no rule set'}; ${STATUS_TEXT[ctx.status]}.`,
 		active ? `${ctx.rules.length} binding rules, ${ctx.disabled.length} switched off by the brand, ${ctx.setting.exceptions.length} brand exceptions${ctx.incompatible.length ? `, ${ctx.incompatible.length} unavailable in this installation` : ''}.` : '',
 		`The full list is in the "Typography rules" section of the manual export and in the MCP tool get_typography.`,
-		`Source: ${TYPOFIX_SOURCE.name} ${TYPOFIX_SOURCE.version} (${TYPOFIX_SOURCE.url}), licensed ${TYPOFIX_SOURCE.license} (${TYPOFIX_SOURCE.licenseUrl}). ${TYPOFIX_SOURCE.modifications} Typofix team. Project leads: ${TYPOFIX_PROJECT.leadResearchers} (${TYPOFIX_PROJECT.url}).`,
+		`Source: ${TYPOFIX_SOURCE.name} ${TYPOFIX_SOURCE.version} (${TYPOFIX_SOURCE.url}), licensed ${TYPOFIX_SOURCE.license} (${TYPOFIX_SOURCE.licenseUrl}). ${TYPOFIX_SOURCE.modifications} Typofix team. Project leads: ${TYPOFIX_PROJECT.leadResearchers} (${TYPOFIX_PROJECT.url}). Typofix apps for ${TYPOFIX_APPS.names}: ${TYPOFIX_APPS.url}.`,
 	].filter(Boolean).join('\n\n');
 }
 
@@ -525,7 +527,7 @@ function typofixSelectionMarkdown(manual: TypofixContext, selected: string[], re
 		selected.includes(manual.language)
 			? `The full rule list for the manual language ${manual.language} is in the "Typography rules" section of the manual export and in the MCP tool get_typography.${others.length ? ` The full rules of ${others.join(', ')} are not part of this export.` : ''}`
 			: `The full rules of the selected languages are not part of this export. The "Typography rules" section and the MCP tool get_typography describe only the manual language ${manual.language}.`,
-		`Source: ${TYPOFIX_SOURCE.name} ${TYPOFIX_SOURCE.version} (${TYPOFIX_SOURCE.url}), licensed ${TYPOFIX_SOURCE.license} (${TYPOFIX_SOURCE.licenseUrl}). ${TYPOFIX_SOURCE.modifications} Typofix team. Project leads: ${TYPOFIX_PROJECT.leadResearchers} (${TYPOFIX_PROJECT.url}).`,
+		`Source: ${TYPOFIX_SOURCE.name} ${TYPOFIX_SOURCE.version} (${TYPOFIX_SOURCE.url}), licensed ${TYPOFIX_SOURCE.license} (${TYPOFIX_SOURCE.licenseUrl}). ${TYPOFIX_SOURCE.modifications} Typofix team. Project leads: ${TYPOFIX_PROJECT.leadResearchers} (${TYPOFIX_PROJECT.url}). Typofix apps for ${TYPOFIX_APPS.names}: ${TYPOFIX_APPS.url}.`,
 	].join('\n\n');
 }
 
@@ -544,7 +546,7 @@ export function typofixMarkdown(ctx: TypofixContext, headingLevel = 2): string {
 			`- Rule set: ${ctx.variant ? label(ctx.variant) : 'none'}${ctx.mode === 'auto' ? ' (chosen by manual language)' : ctx.mode === 'manual' ? ' (chosen manually)' : ''}`,
 			`- Checking: ${STATUS_TEXT[ctx.status]}`,
 			ctx.status === 'needs_variant' ? `- Available sets: ${ctx.candidates.map(label).join('; ')}` : '',
-			`- Data: ${TYPOFIX_SOURCE.name} ${TYPOFIX_SOURCE.version}, ${TYPOFIX_SOURCE.url}, licence ${TYPOFIX_SOURCE.license} (${TYPOFIX_SOURCE.licenseUrl}). ${TYPOFIX_SOURCE.modifications} Typofix team. Project leads: ${TYPOFIX_PROJECT.leadResearchers} (${TYPOFIX_PROJECT.url}).`,
+			`- Data: ${TYPOFIX_SOURCE.name} ${TYPOFIX_SOURCE.version}, ${TYPOFIX_SOURCE.url}, licence ${TYPOFIX_SOURCE.license} (${TYPOFIX_SOURCE.licenseUrl}). ${TYPOFIX_SOURCE.modifications} Typofix team. Project leads: ${TYPOFIX_PROJECT.leadResearchers} (${TYPOFIX_PROJECT.url}). Typofix apps for ${TYPOFIX_APPS.names}: ${TYPOFIX_APPS.url}.`,
 		].filter(Boolean).join('\n'),
 	];
 	if (ctx.status !== 'active') return lines.join('\n\n');

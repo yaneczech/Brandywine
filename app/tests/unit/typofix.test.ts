@@ -48,12 +48,13 @@ describe('variant per manual language', () => {
 		expect(types).toEqual(expect.arrayContaining(['cs-CZ-x-01', 'cs-CZ-x-02', 'en-US', 'en-GB']));
 	});
 
-	it('asks for a choice when the language is ambiguous', async () => {
-		for (const lang of ['cs', 'en']) {
+	it('starts with the first set when the language is ambiguous', async () => {
+		for (const [lang, first] of [['cs', 'cs-CZ-x-01'], ['en', 'en-GB']]) {
 			const c = await resolveTypofix(lang, {});
-			expect(c.status).toBe('needs_variant');
+			expect(c.status).toBe('active');
 			expect(c.candidates.length).toBe(2);
-			expect(c.rules).toEqual([]);
+			expect(c.variant?.type).toBe(first);
+			expect(c.rules.length).toBeGreaterThan(0);
 		}
 	});
 

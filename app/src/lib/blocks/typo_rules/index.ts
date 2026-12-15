@@ -4,8 +4,13 @@ import { IconTextSpellcheck } from '$lib/icons';
 import Editor from './Editor.svelte';
 import Render from './Render.svelte';
 
+/**
+ * Retired: the Typography rules block (typofix_rules) shows the Typofix rules
+ * and the brand's own rules together. Existing blocks keep working.
+ */
 export default defineBlock({
 	type: 'typo_rules',
+	retired: true,
 	group: 'brand',
 	order: 120,
 	icon: IconTextSpellcheck,
