@@ -426,7 +426,7 @@ doctor_cmd() {
 	compose exec -T app wget --spider -q http://127.0.0.1:3000/api/health || fail 'The app does not answer its health check.'
 	ok 'App'
 	[ -n "$(docker compose ps --status running -q worker)" ] || fail 'The media worker is not running.'
-	ok 'Media worker'
+	media_worker_check
 	compose exec -T proxy caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 || fail 'The reverse proxy configuration is invalid.'
 	ok 'Reverse proxy'
 	applied=$(docker compose exec -T db psql -U brandywine -d brandywine -Atc 'SELECT count(*) FROM drizzle.__drizzle_migrations')
@@ -447,6 +447,31 @@ doctor_cmd() {
 	compose exec -T db df -h /var/lib/postgresql/data | tail -n 1
 	compose exec -T app df -h /uploads | tail -n 1
 	printf '%sDoctor result: healthy%s\n' "$GREEN" "$RESET"
+}
+
+# The worker writes a heartbeat to Redis every 30 seconds (worker/src/heartbeat.ts).
+# A running container without a recent heartbeat is stuck or cannot reach Redis.
+# Waiting and failed jobs come from asset_jobs; they are warnings, not failures.
+media_worker_check() {
+	_beat=$(compose exec -T redis redis-cli --raw GET brandywine:worker:heartbeat 2>/dev/null | tr -d '\r')
+	_at=$(printf '%s' "$_beat" | sed -n 's/.*"at":"\([^"]*\)".*/\1/p')
+	# An ISO timestamp only, as the worker writes it; anything else never reaches SQL
+	case "$_at" in *[!0-9TZ:.-]*) _at='' ;; esac
+	[ -n "$_at" ] || fail 'The media worker runs but has not reported to Redis. Its log shows why: docker compose logs worker'
+	_age=$(compose exec -T db psql -U brandywine -d brandywine -Atc "SELECT extract(epoch FROM now() - '$_at'::timestamptz)::int" 2>/dev/null | tr -d '\r')
+	case "$_age" in ''|*[!0-9-]*) _age=0 ;; esac
+	[ "$_age" -le 120 ] || fail "The media worker last reported ${_age} seconds ago and seems stuck. Restart it with: docker compose restart worker"
+	ok "Media worker (last report ${_age} s ago)"
+	_jobs=$(compose exec -T db psql -U brandywine -d brandywine -AtF ' ' -c "SELECT count(*) FILTER (WHERE status = 'pending'), coalesce(floor(extract(epoch FROM now() - min(updated_at) FILTER (WHERE status = 'pending')) / 60)::int, 0), count(*) FILTER (WHERE status = 'failed' AND finished_at > now() - interval '24 hours') FROM asset_jobs" 2>/dev/null | tr -d '\r')
+	[ -n "$_jobs" ] || return 0
+	set -- $_jobs
+	if [ "${1:-0}" -gt 0 ] && [ "${2:-0}" -ge 15 ]; then
+		warn "Media jobs waiting: $1, the oldest for $2 min."
+		hint 'The worker log shows what it is doing: docker compose logs worker'
+	fi
+	if [ "${3:-0}" -gt 0 ]; then
+		warn "Media jobs failed in the last 24 hours: $3. Originals stay available; retry them in Admin → Assets."
+	fi
 }
 
 # ── backup / restore ─────────────────────────────────────────────────────────

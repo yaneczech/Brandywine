@@ -1147,5 +1147,10 @@
 	"welcome_next_users": "Pozvěte kolegy",
 	"dash_finish_setup": "Dokončete nastavení značky — zabere to minutu.",
 	"dash_finish_setup_action": "Pokračovat v nastavení",
+	"dash_media_worker_stopped": "Zpracování médií stojí: worker se naposledy ozval před {minutes} min. Nové náhledy a převody počkají, až znovu poběží; příčinu ukáže ./brandywine doctor na serveru.",
+	"dash_media_worker_missing": "Zpracování médií neběží: worker se neozval. Nové náhledy a převody počkají, až poběží; příčinu ukáže ./brandywine doctor na serveru.",
+	"dash_media_backlog": "Čekající náhledy a převody: {count}, nejstarší {minutes} min.",
+	"dash_media_failures": "Za posledních 24 hodin selhaly náhledy nebo převody: {count}. Originály zůstávají dostupné; zopakujte je v knihovně souborů.",
+	"dash_media_action": "Otevřít soubory",
 	"welcome_error_server": "Nastavení se nepodařilo uložit. Zkuste to znovu; když chyba trvá, spusťte ./brandywine doctor."
 }

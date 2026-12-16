@@ -6,6 +6,13 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+### Added
+
+- Media processing health: the worker reports to Redis every 30 seconds; the
+  admin dashboard warns when it stopped, when jobs have waited longer than
+  15 minutes or failed in the last 24 hours (`GET /api/diagnostics/media`
+  for admins and editors), and `./brandywine doctor` checks the same
+
 ### Changed
 
 - One Typography rules block shows readers the Typofix rules and, below
@@ -17,7 +24,6 @@ releases may include breaking changes, listed under **Changed**.
   and traditional), the first is used until another is chosen in Typography
 - Localization no longer shows the manual conventions (quotes, dashes,
   separators, date format): nothing used them; Typofix covers typography
-
 - New installations start with the raspberry wine brand colour (`#92234A`)
   instead of the earlier brown; existing brands keep their colour
   (migration 0037)

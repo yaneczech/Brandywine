@@ -52,6 +52,16 @@ export async function enqueuePalette(assetId: string, storagePath: string) {
 }
 ```
 
+## Health
+
+The worker writes a heartbeat to the Redis key `brandywine:worker:heartbeat`
+every 30 seconds (`worker/src/heartbeat.ts`). The app reads it together with
+the open and failed rows of `asset_jobs` (`app/src/lib/server/media-diagnostics.ts`)
+for the admin dashboard and `GET /api/diagnostics/media`; `./brandywine doctor`
+checks the same. A new queue needs nothing extra: its jobs are tracked in
+`asset_jobs` like the others. The public `/api/health` checks only PostgreSQL
+and Redis, so a stopped worker never takes the app offline.
+
 ## Develop
 
 ```bash
