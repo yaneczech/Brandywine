@@ -1147,5 +1147,10 @@
 	"welcome_next_users": "Invite colleagues",
 	"dash_finish_setup": "Finish setting up your brand — it takes a minute.",
 	"dash_finish_setup_action": "Continue setup",
+	"dash_media_worker_stopped": "Media processing has stopped: the worker last reported {minutes} min ago. New previews and conversions wait until it runs again; ./brandywine doctor on the server shows why.",
+	"dash_media_worker_missing": "Media processing is not running: the worker has not reported. New previews and conversions wait until it runs; ./brandywine doctor on the server shows why.",
+	"dash_media_backlog": "Previews and conversions are waiting: {count}, the oldest for {minutes} min.",
+	"dash_media_failures": "Previews or conversions failed in the last 24 hours: {count}. Originals stay available; retry them in the asset library.",
+	"dash_media_action": "Open assets",
 	"welcome_error_server": "Setup could not be saved. Try again; if it keeps failing, run ./brandywine doctor."
 }

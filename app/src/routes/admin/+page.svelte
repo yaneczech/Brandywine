@@ -2,7 +2,7 @@
 	import type { PageData } from './$types';
 	import * as m from '$lib/paraglide/messages';
 	import {
-		IconPalette, IconTypography, IconFolder, IconUsers, IconBook, IconArrowUpRight
+		IconPalette, IconTypography, IconFolder, IconUsers, IconBook, IconArrowUpRight, IconAlertTriangle
 	} from '$lib/icons';
 	import type { IconComponent } from '$lib/icons';
 
@@ -16,6 +16,23 @@
 	})());
 	const firstName = $derived(data.user?.name?.trim().split(/\s+/)[0] ?? '');
 	const brandName = $derived(data.brand?.name?.trim() || 'Brandywine');
+
+	// Media processing: one line per problem, nothing when all is well
+	const mediaLines = $derived.by(() => {
+		const media = data.media;
+		if (!media || media.status === 'ok') return [];
+		const lines: string[] = [];
+		if (media.problems.includes('worker_stopped')) {
+			lines.push(media.worker.secondsAgo === null
+				? m.dash_media_worker_missing()
+				: m.dash_media_worker_stopped({ minutes: Math.max(1, Math.round(media.worker.secondsAgo / 60)) }));
+		}
+		if (media.problems.includes('backlog')) {
+			lines.push(m.dash_media_backlog({ count: media.jobs.pending, minutes: media.jobs.oldestPendingMinutes ?? 0 }));
+		}
+		if (media.problems.includes('failures')) lines.push(m.dash_media_failures({ count: media.jobs.failedLast24h }));
+		return lines;
+	});
 
 	type Card = {
 		href: string; title: string; description: string;
@@ -51,6 +68,19 @@
 				<IconArrowUpRight size={15} stroke={1.5} />
 			</span>
 		</a>
+	{/if}
+
+	{#if mediaLines.length}
+		<div class="media-alert" class:media-alert--error={data.media?.status === 'error'} role="status">
+			<IconAlertTriangle size={16} stroke={1.5} />
+			<div class="media-alert-text">
+				{#each mediaLines as line (line)}<p>{line}</p>{/each}
+			</div>
+			<a class="media-alert-action" href="/admin/assets">
+				{m.dash_media_action()}
+				<IconArrowUpRight size={15} stroke={1.5} />
+			</a>
+		</div>
 	{/if}
 
 	<!-- Lead: the manual is the primary artefact -->
@@ -138,6 +168,37 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
+		font-weight: var(--weight-medium);
+		color: var(--color-accent);
+		white-space: nowrap;
+	}
+
+	/* State: a rule and an icon, never a tinted surface (DESIGN.md → States) */
+	.media-alert {
+		display: flex;
+		align-items: flex-start;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-3);
+		margin-bottom: clamp(var(--space-5), 3vw, var(--space-8));
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-left: 2px solid var(--color-warning, #b26a00);
+		border-radius: 0 var(--radius) var(--radius) 0;
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+	.media-alert--error { border-left-color: var(--color-danger, #c62828); }
+	.media-alert :global(svg) { flex-shrink: 0; margin-top: 2px; color: var(--color-warning, #b26a00); }
+	.media-alert--error :global(svg) { color: var(--color-danger, #c62828); }
+	.media-alert-text { flex: 1 1 20rem; min-width: 0; }
+	.media-alert-text p { margin: 0; }
+	.media-alert-text p + p { margin-top: var(--space-1); }
+	.media-alert-action {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-height: var(--touch-target);
+		margin-block: calc(var(--space-3) * -1);
 		font-weight: var(--weight-medium);
 		color: var(--color-accent);
 		white-space: nowrap;

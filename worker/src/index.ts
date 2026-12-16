@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import { queues } from './queues.js';
 import { MEDIA_JOB_OPTIONS, reconcile, runTracked, type TrackedData } from './media.js';
 import { trackingStore, reconcileCandidates, markEnqueued, markFailed } from './store.js';
+import { startHeartbeat } from './heartbeat.js';
 
 const connection = { url: process.env.REDIS_URL ?? 'redis://redis:6379' };
 const RECONCILE_INTERVAL_MS = Number(process.env.MEDIA_RECONCILE_INTERVAL_MS ?? 60_000);
@@ -61,12 +62,16 @@ async function reconcilePass() {
 void reconcilePass();
 const timer = setInterval(reconcilePass, RECONCILE_INTERVAL_MS);
 
+// ── Heartbeat: lets the admin and `./brandywine doctor` see the worker is alive ─
+
+const stopHeartbeat = startHeartbeat(connection.url, queues.map((q) => q.name));
+
 // ── Shutdown: let running jobs finish; anything cut off is retried ────────
 
 async function shutdown(signal: string) {
 	console.log(`[worker] ${signal} received, closing`);
 	clearInterval(timer);
-	await Promise.allSettled([...workers.map((w) => w.close()), ...[...producers.values()].map((q) => q.close())]);
+	await Promise.allSettled([...workers.map((w) => w.close()), ...[...producers.values()].map((q) => q.close()), stopHeartbeat()]);
 	process.exit(0);
 }
 process.once('SIGTERM', () => void shutdown('SIGTERM'));

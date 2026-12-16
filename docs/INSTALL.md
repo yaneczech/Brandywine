@@ -94,7 +94,7 @@ Run these in the Brandywine folder:
 
 | Command | |
 | --- | --- |
-| `./brandywine doctor` | Check the configuration, services, migrations and disk space |
+| `./brandywine doctor` | Check the configuration, services, media worker, migrations and disk space |
 | `./brandywine backup` | Back up the database, uploaded files and plugins into `backups/` |
 | `./brandywine restore backups/<date>` | Check, then restore a backup (a safety backup is made first) |
 | `./brandywine update` | Back up, then update to the newest release |
@@ -343,6 +343,14 @@ the `docker` group and log in again.
 **"Too many attempts. Try again in … min."** — sign-in, password reset,
 magic links, the manual password and share links are rate limited per
 visitor. Wait the time shown; counters live in Redis and reset on their own.
+
+**Previews or conversions do not appear** — the admin dashboard says when
+media processing has stopped, jobs have waited longer than 15 minutes or
+some failed in the last 24 hours. The worker reports to Redis every 30
+seconds; `./brandywine doctor` shows when it last did and how many jobs wait
+or failed. `docker compose logs worker` shows why, and
+`docker compose restart worker` starts it again. Originals stay available the
+whole time, and failed previews can be retried in Admin → Assets.
 
 **Something else** — `./brandywine doctor` names the failing part and
 `./brandywine logs` shows why. Open an
