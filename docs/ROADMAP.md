@@ -12,40 +12,53 @@ open an issue to discuss an item or propose a new one.
 
 - Public brand manual with a page tree, 36 content block types, chapter
   numbering, light/dark/toggle themes, brand fonts and card covers
+- Drafts and releases: edits stay in a draft, an administrator publishes a
+  release after checks, readers, exports and MCP see the same release, and
+  earlier releases can be restored; the history keeps a summary of changes
 - Manual audit (empty blocks, missing alt text, broken files, contrast,
   duplicate anchors) and a Markdown / `llms.txt` / MCP export for AI tools
-- Colours, palettes, gradients, shades, contrast checks, token and format
-  exports; typography with font files and text styles
-- Asset library with folders, tags, previews and background conversions
-- Roles (admin, editor, member), password and e-mail-allowlist manual access,
-  magic links
+- Colours, palettes, gradients, shades, contrast checks, W3C Design Tokens
+  for colours and CSS/SCSS/JSON/GPL/ASE exports; typography with font files
+  and text styles
+- Typofix typography suggestions in the editor, a Typography rules block with
+  the brand's own rules, and the same rules in the AI export
+- Asset library with folders, tags, previews and background conversions;
+  every job is tracked, retried and recovered after a restart, and the admin
+  dashboard and `./brandywine doctor` say when the worker stops or jobs fail
+- Uploads up to 200 MiB; SVGs are checked for scripts and every upload is
+  served in a sandbox
+- Roles (admin, editor, member); public, password, e-mail-allowlist and
+  share-link access with expiry and revocation; magic links; rate limiting
+  for sign-in, e-mailed links, the manual password and share links
+- Edits to a block refuse to overwrite a newer version from another tab
+- Searchable help in Czech and English
 - Extension points: block and module registries, compiled plugins, runtime
   plugins installed from a zip, events and signed webhooks
-- Self-hosting CLI: install, doctor, backup, restore, update
+- Self-hosting: one-line installer, welcome wizard, versioned app and worker
+  images with GitHub Releases, backup before every update, verified restore,
+  optional automatic backups, Raspberry Pi guide
 
-## Milestone A — Release foundation
+## Milestone A — Ready for a client pilot
 
-- Finish every manual access mode end to end, including token share links
-- Rate limiting for sign-in, password reset, magic links and share links
-- Upload pipeline states (`processing / ready / failed`), retries and visible
-  errors instead of silent queue failures
-- Safer handling of SVG and PDF uploads, upload limits, optional virus scan
-- Integration tests for roles, protected manuals, upload → preview → download
-  and upgrades from older versions
-- Signed, versioned container images instead of building on the server;
-  pre-migration backups, release notes and rollback
+- Integration tests for upload → preview → download and for upgrading from
+  the previous release; then BullMQ 6 in the app and the worker together
+- The worker image and schema version in every backup manifest
+- Safer PDF handling and an optional virus scan for uploads
+- Signed container images with a software bill of materials
+- The acceptance run K1–K10 on a test installation, with recorded results
+  ([status](./review-2026-12-13/04-stav.md))
 
 ## Milestone B — A manual you can publish
 
-- Draft and published versions, scheduled publishing, preview links, change
-  comparison and history
+- Scheduled publishing, preview links for reviewers without an account and a
+  side-by-side comparison of two releases
 - Per-language content for pages and blocks with fallbacks and a view of
   untranslated content
 - Curation for gallery, carousel, icon, asset-gallery and download blocks
   (manual order, limits, renditions)
 - Full-text search across pages, blocks and asset metadata
 - Reusable blocks and section templates
-- SEO: canonical URLs, sitemap, Open Graph per page
+- SEO: canonical URLs, sitemap, Open Graph images and descriptions per page
 - PDF and offline export of the whole manual
 - Device preview (desktop, tablet, phone) in the editor
 
@@ -70,7 +83,7 @@ open an issue to discuss an item or propose a new one.
 - Notifications in the app and by e-mail; "what changed since your last visit"
 - Content ownership, review reminders and a brand-system completeness score
 - Versioned REST API with scoped tokens; webhook retries and delivery log
-- W3C Design Tokens export and a Figma / Tokens Studio sync
+- W3C Design Tokens for typography and spacing, and a Figma / Tokens Studio sync
 - SSO (OIDC, SAML) and SCIM for larger organisations
 
 ## Definition of done
