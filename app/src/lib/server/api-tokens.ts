@@ -52,12 +52,13 @@ export async function revokeApiToken(userId: string, id: string): Promise<boolea
 	return rows.length > 0;
 }
 
-/** The user a token acts as, or null for an unknown, expired or revoked token or a user who cannot edit. */
-export async function userForApiToken(token: string, now = new Date()): Promise<SessionUser | null> {
+/** The user a token acts as and the token's name, or null for an unknown, expired or revoked token or a user who cannot edit. */
+export async function userForApiToken(token: string, now = new Date()): Promise<{ user: SessionUser; tokenName: string } | null> {
 	if (!isApiTokenShape(token)) return null;
 	const [row] = await db
 		.select({
 			tokenId: apiTokens.id,
+			tokenName: apiTokens.name,
 			expiresAt: apiTokens.expiresAt,
 			revokedAt: apiTokens.revokedAt,
 			lastUsedAt: apiTokens.lastUsedAt,
@@ -80,7 +81,10 @@ export async function userForApiToken(token: string, now = new Date()): Promise<
 			.where(and(eq(apiTokens.id, row.tokenId), or(isNull(apiTokens.lastUsedAt), lt(apiTokens.lastUsedAt, new Date(now.getTime() - TOUCH_MS)))))
 			.catch(() => {});
 	}
-	return { id: row.id, email: row.email, name: row.name, role: row.role, createdAt: row.createdAt, updatedAt: row.updatedAt };
+	return {
+		user: { id: row.id, email: row.email, name: row.name, role: row.role, createdAt: row.createdAt, updatedAt: row.updatedAt },
+		tokenName: row.tokenName,
+	};
 }
 
 function toItem(row: typeof apiTokens.$inferSelect): ApiTokenListItem {

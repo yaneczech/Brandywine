@@ -6,6 +6,7 @@ import { users } from '$db/schema';
 import { eq } from 'drizzle-orm';
 import { hashPassword, createSession } from '$server/auth';
 import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes } from '$server/rate-limit';
+import { auditSignIn, recordAudit } from '$server/audit';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
 	if (locals.user) redirect(302, '/admin');
@@ -48,8 +49,11 @@ export const actions: Actions = {
 			.set({ passwordHash, magicToken: null, magicTokenExpiresAt: null })
 			.where(eq(users.id, user.id));
 
+		await recordAudit({ user, via: 'admin' }, { action: 'user.password_changed', entityType: 'user', entityId: user.id, entityLabel: user.email, meta: { method: 'reset_link' }, ip: clientAddress(event) });
+
 		// Log the user in immediately
 		const sessionId = await createSession(user.id);
+		await auditSignIn(user, 'password_reset', clientAddress(event));
 		cookies.set('session', sessionId, {
 			path: '/',
 			httpOnly: true,

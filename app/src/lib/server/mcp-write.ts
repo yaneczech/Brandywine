@@ -199,7 +199,11 @@ export const WRITE_TOOLS: WriteTool[] = [
 			const [palettes, colors] = await Promise.all([api('GET', '/api/colors/palettes'), api('GET', '/api/colors')]);
 			if (!palettes.ok) return apiError(palettes, 'Listing palettes');
 			if (!colors.ok) return apiError(colors, 'Listing colours');
-			const pick = (c: Record<string, unknown>) => ({ id: c.id, name: c.name, hex: c.hex, paletteId: c.paletteId ?? null, pantoneRef: c.pantoneRef ?? null, ralRef: c.ralRef ?? null });
+			// GET /api/colors answers { color, palette } rows
+			const pick = (row: Record<string, unknown>) => {
+				const c = (row.color ?? row) as Record<string, unknown>;
+				return { id: c.id, name: c.name, hex: c.hex, paletteId: c.paletteId ?? null, pantoneRef: c.pantoneRef ?? null, ralRef: c.ralRef ?? null };
+			};
 			return out({
 				palettes: (palettes.data as { id: string; name: string }[]).map(({ id, name }) => ({ id, name })),
 				colors: (colors.data as Record<string, unknown>[]).map(pick),

@@ -251,6 +251,18 @@ BODY_SIZE_LIMIT=201M ORIGIN=https://brand.example.com node build
 If another proxy, such as nginx, sits in front of Brandywine, allow at least
 the same size there (nginx: `client_max_body_size 210m;`).
 
+### Activity log
+
+Admin → Activity (administrators only) lists every change made in the admin
+or through an AI token — who, when, and each changed field before and after —
+together with sign-ins, failed sign-in attempts, password resets, releases and
+rollbacks. Filter by person, area, source and date, and download the view as
+CSV. Passwords, tokens and secrets are never written to the log; failed
+sign-ins keep the address and the e-mail that was typed.
+
+Entries older than `AUDIT_RETENTION_DAYS` (365 by default; `0` keeps them for
+ever) are removed once a day. The log is part of every backup.
+
 ## Raspberry Pi and other small servers
 
 Brandywine runs on a **Raspberry Pi 4 or 5**: the ready-made images are built

@@ -8,6 +8,7 @@ import { verifyPassword, createSession } from '$server/auth';
 import { safeReturnPath } from '$server/manual-access';
 import { emit } from '$server/events';
 import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes } from '$server/rate-limit';
+import { auditSignIn, auditSignInFailed } from '$server/audit';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.user) redirect(302, '/admin');
@@ -33,14 +34,19 @@ export const actions: Actions = {
 			[RATE_LIMITS.loginByIp, [ip]],
 			[RATE_LIMITS.loginByAccount, [ip, email]]
 		]);
-		if (!limit.ok) return fail(429, { error: m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }) });
+		if (!limit.ok) {
+			await auditSignInFailed(email, ip, 'rate_limited');
+			return fail(429, { error: m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }) });
+		}
 
 		const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 		if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
+			await auditSignInFailed(email, ip, user ? 'wrong_password' : 'unknown_account');
 			return fail(401, { error: m.auth_invalid_credentials() });
 		}
 
 		const sessionId = await createSession(user.id);
+		await auditSignIn(user, 'password', ip);
 		emit('user.signedIn', { user: { id: user.id, email: user.email, role: user.role }, method: 'password' });
 		cookies.set('session', sessionId, {
 			path: '/',

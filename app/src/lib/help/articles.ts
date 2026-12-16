@@ -426,6 +426,32 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
 			],
 		},
 	},
+	{
+		id: 'activity',
+		title: { en: 'Activity log', cs: 'Protokol aktivity' },
+		summary: {
+			en: 'See who changed what and when, including AI and sign-ins.',
+			cs: 'Zjistěte, kdo co změnil a kdy, včetně AI a přihlášení.',
+		},
+		keywords: {
+			en: ['activity', 'log', 'audit', 'history', 'who changed', 'changes', 'sign-in', 'failed login', 'export', 'csv'],
+			cs: ['aktivita', 'protokol', 'log', 'audit', 'historie', 'kdo změnil', 'změny', 'přihlášení', 'neúspěšné přihlášení', 'export', 'csv'],
+		},
+		sections: {
+			en: [
+				{ heading: 'What is recorded', body: ['Every change made in the admin or through an AI token: pages, blocks, colours, palettes, gradients, fonts and text styles, files and folders, brand and access settings, Typofix, users and roles, share links, webhooks, plugins and AI tokens. Also sign-ins, failed sign-in attempts with the e-mail that was typed, sign-in links and password resets, sign-outs, releases and rollbacks, and the welcome wizard.'] },
+				{ heading: 'What an entry shows', body: ['The time, the person, where the change came from (Admin, AI with the token name, or Not signed in), the action and the item. Open Changes to see each field before and after; long texts are shortened. Passwords, tokens and secrets are never stored, only that they changed.'] },
+				{ heading: 'Finding something', body: ['Filter by person, area, source and dates, or search names, e-mails and actions. Filters stay in the address, so you can share a view. Download CSV exports the current view (at most the newest 10 000 entries).'] },
+				{ heading: 'Who can see it and for how long', body: ['Only administrators open Activity, because it contains accounts and sign-ins. Entries are kept for 12 months by default; the server setting AUDIT_RETENTION_DAYS changes it. The log is part of every backup.'] },
+			],
+			cs: [
+				{ heading: 'Co se zaznamenává', body: ['Každá změna v administraci nebo přes AI token: stránky, bloky, barvy, palety, gradienty, písma a textové styly, soubory a složky, nastavení značky a přístupu, Typofix, uživatelé a role, sdílené odkazy, webhooky, pluginy a AI tokeny. Dále přihlášení, neúspěšné pokusy o přihlášení se zadaným e-mailem, odkazy pro přihlášení a obnovy hesla, odhlášení, vydání a návraty a úvodní průvodce.'] },
+				{ heading: 'Co záznam ukazuje', body: ['Čas, osobu, odkud změna přišla (Administrace, AI s názvem tokenu, nebo Bez přihlášení), akci a položku. V části Změny je každé pole před a po; dlouhé texty jsou zkrácené. Hesla, tokeny a tajné klíče se nikdy neukládají, jen to, že se změnily.'] },
+				{ heading: 'Hledání', body: ['Filtrujte podle osoby, oblasti, zdroje a data nebo hledejte v názvech, e-mailech a akcích. Filtry zůstávají v adrese, takže výběr můžete sdílet. Stáhnout CSV vyexportuje aktuální výběr (nejvýše 10 000 nejnovějších záznamů).'] },
+				{ heading: 'Kdo ho vidí a jak dlouho', body: ['Aktivitu otevřou jen správci, protože obsahuje účty a přihlášení. Záznamy se ve výchozím stavu uchovávají 12 měsíců; mění to nastavení serveru AUDIT_RETENTION_DAYS. Protokol je součástí každé zálohy.'] },
+			],
+		},
+	},
 ];
 
 export function normalizeLocale(locale: string | null | undefined): HelpLocale {

@@ -8,6 +8,7 @@ import { sendEmail, getAppUrl, actionEmail } from '$server/email';
 import * as m from '$lib/paraglide/messages';
 import { emit } from '$server/events';
 import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes, tooManyRequests } from '$server/rate-limit';
+import { auditSignIn, auditSignInFailed, recordAudit } from '$server/audit';
 
 export const POST: RequestHandler = async (event) => {
 	const { request } = event;
@@ -23,6 +24,7 @@ export const POST: RequestHandler = async (event) => {
 	if (!limit.ok) return tooManyRequests(limit.retryAfter, m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }));
 
 	const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+	await recordAudit({ user: null, via: 'public' }, { action: 'auth.sign_in_link_requested', entityType: 'user', entityId: user?.id ?? null, entityLabel: String(email).slice(0, 200), meta: { knownAccount: !!user }, ip: clientAddress(event) });
 	if (!user) {
 		// Don't reveal if email exists
 		return json({ ok: true });
@@ -59,6 +61,7 @@ export const GET: RequestHandler = async (event) => {
 
 	const [user] = await db.select().from(users).where(eq(users.magicToken, token)).limit(1);
 	if (!user?.magicTokenExpiresAt || user.magicTokenExpiresAt < new Date()) {
+		await auditSignInFailed(user?.email ?? '(unknown link)', clientAddress(event), 'expired_link');
 		error(401, 'Invalid or expired token');
 	}
 
@@ -68,6 +71,7 @@ export const GET: RequestHandler = async (event) => {
 		.where(eq(users.id, user.id));
 
 	const sessionId = await createSession(user.id);
+	await auditSignIn(user, 'magic_link', clientAddress(event));
 	emit('user.signedIn', { user: { id: user.id, email: user.email, role: user.role }, method: 'magic-link' });
 	cookies.set('session', sessionId, {
 		path: '/',

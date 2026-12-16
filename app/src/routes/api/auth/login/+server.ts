@@ -7,6 +7,7 @@ import { verifyPassword, createSession } from '$server/auth';
 import { emit } from '$server/events';
 import * as m from '$lib/paraglide/messages';
 import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes, tooManyRequests } from '$server/rate-limit';
+import { auditSignIn, auditSignInFailed } from '$server/audit';
 
 export const POST: RequestHandler = async (event) => {
 	const { request, cookies } = event;
@@ -20,15 +21,25 @@ export const POST: RequestHandler = async (event) => {
 		[RATE_LIMITS.loginByIp, [ip]],
 		[RATE_LIMITS.loginByAccount, [ip, email]]
 	]);
-	if (!limit.ok) return tooManyRequests(limit.retryAfter, m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }));
+	if (!limit.ok) {
+		await auditSignInFailed(email, ip, 'rate_limited');
+		return tooManyRequests(limit.retryAfter, m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }));
+	}
 
 	const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-	if (!user?.passwordHash) error(401, 'Invalid credentials');
+	if (!user?.passwordHash) {
+		await auditSignInFailed(email, ip, 'unknown_account');
+		error(401, 'Invalid credentials');
+	}
 
 	const valid = await verifyPassword(password, user.passwordHash);
-	if (!valid) error(401, 'Invalid credentials');
+	if (!valid) {
+		await auditSignInFailed(email, ip, 'wrong_password');
+		error(401, 'Invalid credentials');
+	}
 
 	const sessionId = await createSession(user.id);
+	await auditSignIn(user, 'password', ip);
 	emit('user.signedIn', { user: { id: user.id, email: user.email, role: user.role }, method: 'password' });
 	cookies.set('session', sessionId, {
 		path: '/',
