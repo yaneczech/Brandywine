@@ -1,13 +1,17 @@
 /**
- * Read-only MCP server for the brand manual (Model Context Protocol, Streamable
- * HTTP transport, JSON responses only). Lets AI assistants — Claude, ChatGPT,
+ * MCP server for the brand manual (Model Context Protocol, Streamable HTTP
+ * transport, JSON responses only). Lets AI assistants — Claude, ChatGPT,
  * Cursor, VS Code — read pages, colours and typography while they work.
  *
  * Access follows the manual's access mode: public manuals are open; protected
- * ones require a session that can view the manual.
+ * ones require a session that can view the manual. A personal access token of
+ * an editor or admin (Admin → AI access) adds the write tools of
+ * `$server/mcp-write`, which change the draft only.
  */
 import type { RequestHandler } from './$types';
 import { json } from '@sveltejs/kit';
+import { canEdit } from '$server/permissions';
+import { WRITE_TOOLS, WRITE_TOOL_LIST, type Api } from '$server/mcp-write';
 import {
 	ASSET_LIST_LIMIT, canReadManual, colorsMarkdown, loadBrandName, loadManualColors, loadManualSnapshot, manualMarkdown,
 	pageMarkdown, pagePath, searchManual, typographyMarkdown, typographyRulesMarkdown, type ManualColors, type ManualSnapshot,
@@ -200,7 +204,7 @@ async function callTool(name: string, args: Record<string, unknown>, load: Loade
 	return tool ? tool.run(args, load) : null;
 }
 
-async function handle(req: RpcRequest, origin: string, load: Loaders): Promise<RpcResponse | null> {
+async function handle(req: RpcRequest, origin: string, load: Loaders, api: Api | null): Promise<RpcResponse | null> {
 	const id = req.id ?? null;
 	const isNotification = req.id === undefined;
 	const ok = (result: unknown): RpcResponse => ({ jsonrpc: '2.0', id, result });
@@ -216,18 +220,21 @@ async function handle(req: RpcRequest, origin: string, load: Loaders): Promise<R
 			return ok({
 				protocolVersion: SUPPORTED_VERSIONS.includes(requested) ? requested : SUPPORTED_VERSIONS[0],
 				capabilities: { tools: { listChanged: false } },
-				serverInfo: { name: 'brandywine-manual', title: `${brandName} brand manual`, version: '1.0.0' },
-				instructions: `Read-only access to the ${brandName} brand manual (${origin}). Use search or list_pages first, then get_page. Always follow the manual's rules when producing content for this brand.`,
+				serverInfo: { name: 'brandywine-manual', title: `${brandName} brand manual`, version: '1.1.0' },
+				instructions: api
+					? `Read and write access to the draft of the ${brandName} brand manual (${origin}). Read with search, list_pages and get_page; before editing, call list_block_types and get_page_blocks. Changes are saved to the draft under the token owner's name and reach readers only after an administrator publishes them in Releases. Nothing can be deleted. Follow the manual's rules, including its typography rules, in every text you write.`
+					: `Read-only access to the ${brandName} brand manual (${origin}). Use search or list_pages first, then get_page. Always follow the manual's rules when producing content for this brand.`,
 			});
 		}
 		case 'ping':
 			return ok({});
 		case 'tools/list':
-			return ok({ tools: TOOL_LIST });
+			return ok({ tools: api ? [...TOOL_LIST, ...WRITE_TOOL_LIST] : TOOL_LIST });
 		case 'tools/call': {
 			const name = String(req.params?.name ?? '');
 			const args = (req.params?.arguments ?? {}) as Record<string, unknown>;
-			const result = await callTool(name, args, load);
+			const writer = api ? WRITE_TOOLS.find((t) => t.name === name) : undefined;
+			const result = writer ? await writer.run(args, api!) : await callTool(name, args, load);
 			return result ? ok(result) : fail(-32602, `Unknown tool: ${name}`);
 		}
 		case 'resources/list':
@@ -239,7 +246,7 @@ async function handle(req: RpcRequest, origin: string, load: Loaders): Promise<R
 	}
 }
 
-export const POST: RequestHandler = async ({ request, url, locals, cookies }) => {
+export const POST: RequestHandler = async ({ request, url, locals, cookies, fetch }) => {
 	if (!(await canReadManual(locals.user, cookies))) {
 		return json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Manual access required' } }, { status: 403 });
 	}
@@ -261,9 +268,24 @@ export const POST: RequestHandler = async ({ request, url, locals, cookies }) =>
 		brandName: () => (brandPromise ??= snapPromise ? snapPromise.then((s) => s.brandName) : loadBrandName()),
 	};
 
+	// Write tools: only with a personal access token of an editor or admin. They
+	// call the content API with the same token, so its route limits apply too.
+	const authorization = request.headers.get('authorization');
+	const api: Api | null = locals.viaToken && locals.user && canEdit(locals.user.role) && authorization
+		? async (method, path, payload) => {
+			const res = await fetch(path, {
+				method,
+				headers: { authorization, ...(payload === undefined ? {} : { 'content-type': 'application/json' }) },
+				body: payload === undefined ? undefined : JSON.stringify(payload),
+			});
+			const data = res.status === 204 ? null : await res.json().catch(() => null);
+			return { ok: res.ok, status: res.status, data };
+		}
+		: null;
+
 	const batch = Array.isArray(body);
 	const requests = (batch ? body : [body]) as RpcRequest[];
-	const responses = (await Promise.all(requests.map((r) => handle(r, url.origin, load)))).filter((r): r is RpcResponse => r !== null);
+	const responses = (await Promise.all(requests.map((r) => handle(r, url.origin, load, api)))).filter((r): r is RpcResponse => r !== null);
 
 	// Only notifications → 202 Accepted without a body (per Streamable HTTP)
 	if (!responses.length) return new Response(null, { status: 202 });

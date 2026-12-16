@@ -32,6 +32,8 @@ open an issue to discuss an item or propose a new one.
   for sign-in, e-mailed links, the manual password and share links
 - Edits to a block refuse to overwrite a newer version from another tab
 - Searchable help in Czech and English
+- AI writes to the draft over MCP with personal access tokens (pages, blocks,
+  colours, text styles); publishing stays with administrators
 - Extension points: block and module registries, compiled plugins, runtime
   plugins installed from a zip, events and signed webhooks
 - Self-hosting: one-line installer, welcome wizard, versioned app and worker

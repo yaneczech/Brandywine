@@ -3,6 +3,9 @@ import type { Handle } from '@sveltejs/kit';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { baseLocale, getTextDirection, locales } from '$lib/paraglide/runtime';
 import { getSession } from '$server/auth';
+import { userForApiToken } from '$server/api-tokens';
+import { bearerToken, tokenAllows } from '$server/api-tokens-core';
+import { checkRateLimits, clientAddress, RATE_LIMITS } from '$server/rate-limit';
 import { db, withContentSchema } from '$lib/db';
 import { currentRelease, ensureReleaseAligned } from '$lib/server/releases';
 import { RELEASE_VIEW_COOKIE, isReleaseReadPath, releaseBannerHtml, releaseViewFor } from '$lib/server/releases/scope';
@@ -68,6 +71,32 @@ const authHandle: Handle = async ({ event, resolve }) => {
 	const sessionId = event.cookies.get('session');
 	if (sessionId) {
 		event.locals.user = await getSession(sessionId) ?? undefined;
+	}
+	// Personal access token (AI tools over MCP): only when there is no session,
+	// and only on the routes api-tokens-core allows
+	const token = event.locals.user ? null : bearerToken(event.request.headers.get('authorization'));
+	if (token) {
+		const user = await userForApiToken(token);
+		if (!user) {
+			const limit = await checkRateLimits([[RATE_LIMITS.apiTokenByIp, [clientAddress(event)]]]);
+			const status = limit.ok ? 401 : 429;
+			return new Response(JSON.stringify({ message: limit.ok ? 'Invalid, expired or revoked token' : 'Too many attempts' }), {
+				status,
+				headers: {
+					'Content-Type': 'application/json',
+					'WWW-Authenticate': 'Bearer',
+					...(limit.ok ? {} : { 'Retry-After': String(limit.retryAfter) }),
+				},
+			});
+		}
+		if (!tokenAllows(event.request.method, event.url.pathname)) {
+			return new Response(JSON.stringify({ message: 'A personal access token cannot be used here' }), {
+				status: 403,
+				headers: { 'Content-Type': 'application/json' },
+			});
+		}
+		event.locals.user = user;
+		event.locals.viaToken = true;
 	}
 	return resolve(event);
 };

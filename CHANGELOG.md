@@ -8,6 +8,11 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Added
 
+- AI can fill the manual: with a personal access token from Admin → AI
+  access, the MCP server adds tools to create and edit pages, blocks,
+  palettes, colours and text styles. Changes go to the draft under the
+  token owner's name; nothing can be deleted, published or configured with
+  a token, and tokens expire and can be revoked (migration 0038)
 - Media processing health: the worker reports to Redis every 30 seconds; the
   admin dashboard warns when it stopped, when jobs have waited longer than
   15 minutes or failed in the last 24 hours (`GET /api/diagnostics/media`
