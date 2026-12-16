@@ -130,8 +130,11 @@ yourself:
 
 ### Made for AI tools too
 
-- A read-only **MCP server** (`/api/mcp`) with `list_pages`, `get_page`,
-  `search`, `get_colors`, `get_typography` and `get_full_manual`
+- An **MCP server** (`/api/mcp`) with `list_pages`, `get_page`, `search`,
+  `get_colors`, `get_typography` and `get_full_manual`
+- **Let AI fill the manual**: with a personal token from Admin → AI access,
+  Claude, Cursor and other MCP clients can add and edit pages, blocks,
+  colours and text styles — always in the draft, never published or deleted
 - The whole manual as Markdown, plus `llms.txt`, so ChatGPT, Claude, Cursor
   and others follow your brand rules
 - AI tools see the same access rules and the same release as readers

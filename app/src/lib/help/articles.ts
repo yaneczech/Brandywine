@@ -156,8 +156,8 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
 		id: 'mcp',
 		title: { en: 'Connect an AI assistant over MCP', cs: 'Připojení AI asistenta přes MCP' },
 		summary: {
-			en: 'A read-only MCP endpoint lets assistants read pages, colors and typography.',
-			cs: 'Čtecí MCP rozhraní umožní asistentům číst stránky, barvy a typografii.',
+			en: 'An MCP endpoint lets assistants read the manual and, with a personal token, fill its draft.',
+			cs: 'Rozhraní MCP umožní asistentům číst manuál a s osobním tokenem doplňovat jeho koncept.',
 		},
 		keywords: {
 			en: ['mcp', 'claude', 'chatgpt', 'cursor', 'assistant', 'tools', 'api', 'ai'],
@@ -165,18 +165,20 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
 		},
 		sections: {
 			en: [
-				{ heading: 'Endpoint', body: ['The endpoint is /api/mcp on your Brandywine address. It is read-only and follows the manual\'s access mode: a protected manual needs a session that can view it.'] },
+				{ heading: 'Endpoint', body: ['The endpoint is /api/mcp on your Brandywine address. Without a token it only reads and follows the manual\'s access mode: a protected manual needs a session that can view it. Admin → AI access shows the address and how to connect Claude Code or Cursor.'] },
+				{ heading: 'Filling the manual with AI', body: ['In Admin → AI access, an editor or administrator creates a personal token with an expiry and adds it to the client as an Authorization: Bearer header. The assistant then also gets list_block_types, get_page_blocks, create_page, update_page, add_block, update_block, move_block, list_colors, create_palette, add_color, update_color, list_text_styles, add_text_style and update_text_style. Every change is saved to the draft under the token owner\'s name; readers see it only after an administrator publishes it in Releases. A token cannot delete anything, publish, or change settings, users, access or tokens. Revoke a token there at any time; it stops working at once.'] },
 				{ heading: 'Tools', body: ['list_pages, get_page, search, get_colors, get_typography and get_full_manual. If several pages share a title, get_page lists the candidates; use the page id.'] },
 					{ heading: 'How to ask', body: ['get_page takes an id, a path such as /logo or a title. Long file lists show 100 files at a time; the note under the list tells the offset for the next page. search returns 5 pages by default, at most 20, and says when more match. get_typography ends with the Typofix typography rules. The tools only read; they cannot change the manual.'] },
-					{ heading: 'Protected manuals', body: ['The endpoint accepts POST only and has no API key. It answers "Manual access required" (403) unless the request is allowed by the access mode, for example a signed-in administrator or editor session. An assistant that cannot sign in or carry the manual\'s access cookie cannot read a password, e-mail list or secret-link manual. Only the public mode is supported for a plain client; check with your assistant before relying on it.'] },
-					{ heading: 'Which version it reads', body: ['After the first release, MCP shows the published release, as readers see it. Publish before you ask an assistant to check your changes.'] },
+					{ heading: 'Protected manuals', body: ['The endpoint accepts POST only. A personal token from AI access opens it for its editor or administrator. It answers "Manual access required" (403) unless the request is allowed by the access mode, for example a signed-in administrator or editor session. An assistant that cannot sign in or carry the manual\'s access cookie cannot read a password, e-mail list or secret-link manual. Only the public mode is supported for a plain client; check with your assistant before relying on it.'] },
+					{ heading: 'Which version it reads', body: ['After the first release, MCP without a token shows the published release, as readers see it. With a personal token it works on the draft, like the editor.'] },
 			],
 			cs: [
-				{ heading: 'Adresa', body: ['Rozhraní je na adrese /api/mcp vaší instalace Brandywine. Je jen pro čtení a řídí se režimem přístupu k manuálu: chráněný manuál vyžaduje přihlášení s právem ho číst.'] },
+				{ heading: 'Adresa', body: ['Rozhraní je na adrese /api/mcp vaší instalace Brandywine. Bez tokenu jen čte a řídí se režimem přístupu k manuálu: chráněný manuál vyžaduje přihlášení s právem ho číst. Adresu a návod pro Claude Code nebo Cursor najdete v Administraci → Přístup pro AI.'] },
+				{ heading: 'Doplňování manuálu přes AI', body: ['V Administraci → Přístup pro AI si editor nebo správce vytvoří osobní token s platností a vloží ho do klienta jako hlavičku Authorization: Bearer. Asistent pak získá i nástroje list_block_types, get_page_blocks, create_page, update_page, add_block, update_block, move_block, list_colors, create_palette, add_color, update_color, list_text_styles, add_text_style a update_text_style. Každá změna se uloží do konceptu pod jménem majitele tokenu; čtenáři ji uvidí až po vydání v části Vydání. Token nic nesmaže, nevydá a nemění nastavení, uživatele, přístup ani tokeny. Token tam můžete kdykoli zrušit a přestane okamžitě fungovat.'] },
 				{ heading: 'Nástroje', body: ['list_pages, get_page, search, get_colors, get_typography a get_full_manual. Pokud se název stránky opakuje, get_page vypíše kandidáty; použijte id stránky.'] },
 					{ heading: 'Jak se ptát', body: ['get_page přijme id, cestu například /logo nebo název. Dlouhé seznamy souborů ukazují 100 souborů najednou; poznámka pod seznamem uvádí posun pro další část. search vrací ve výchozím stavu 5 stránek, nejvýše 20, a ohlásí, že další vyhovují. get_typography končí typografickými pravidly Typofix. Nástroje jen čtou, manuál měnit nemohou.'] },
-					{ heading: 'Chráněné manuály', body: ['Rozhraní přijímá jen POST a nemá API klíč. Odpoví „Manual access required“ (403), pokud režim přístupu požadavek nepustí, například přihlášená relace správce nebo editora. Asistent, který se nepřihlásí a nepřenese přístupovou cookie manuálu, manuál s heslem, seznamem e-mailů nebo tajným odkazem nepřečte. Pro běžného klienta je podporován jen veřejný režim; než se na to spolehnete, ověřte to u svého asistenta.'] },
-					{ heading: 'Kterou verzi čte', body: ['Po prvním vydání ukazuje MCP vydané vydání, tak jak ho vidí čtenáři. Než asistenta požádáte o kontrolu změn, publikujte.'] },
+					{ heading: 'Chráněné manuály', body: ['Rozhraní přijímá jen POST. Osobní token z Přístupu pro AI ho otevře pro svého editora nebo správce. Odpoví „Manual access required“ (403), pokud režim přístupu požadavek nepustí, například přihlášená relace správce nebo editora. Asistent, který se nepřihlásí a nepřenese přístupovou cookie manuálu, manuál s heslem, seznamem e-mailů nebo tajným odkazem nepřečte. Pro běžného klienta je podporován jen veřejný režim; než se na to spolehnete, ověřte to u svého asistenta.'] },
+					{ heading: 'Kterou verzi čte', body: ['Po prvním vydání ukazuje MCP bez tokenu vydané vydání, tak jak ho vidí čtenáři. S osobním tokenem pracuje s konceptem, stejně jako editor.'] },
 			],
 		},
 	},

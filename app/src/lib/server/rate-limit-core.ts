@@ -31,7 +31,9 @@ export const RATE_LIMITS = {
 	emailLinkByAccount: { name: 'email-link:account', limit: 5, windowSec: HOUR },
 	tokenCheckByIp: { name: 'token-check:ip', limit: 20, windowSec: 15 * MINUTE },
 	shareLinkByIp: { name: 'share-link:ip', limit: 20, windowSec: 15 * MINUTE },
-	manualPasswordByIp: { name: 'manual-password:ip', limit: 10, windowSec: 15 * MINUTE }
+	manualPasswordByIp: { name: 'manual-password:ip', limit: 10, windowSec: 15 * MINUTE },
+	/** Counted only for unknown, expired or revoked tokens */
+	apiTokenByIp: { name: 'api-token:ip', limit: 30, windowSec: 15 * MINUTE }
 } satisfies Record<string, RateLimitRule>;
 
 /** Counters never store raw e-mail addresses or IPs. */
