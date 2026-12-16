@@ -97,7 +97,7 @@ describe('K7 wiring', () => {
 		// The activity log runs after authentication, before the release switch
 		expect(hooks).toMatch(/sequence\(pluginsHandle, languageHandle, authHandle, auditHandle, releaseHandle\)/);
 		// session lookup and access settings must stay outside the release scope
-		expect(hooks.indexOf('authHandle, releaseHandle')).toBeGreaterThan(-1);
+		expect(hooks.indexOf('authHandle, auditHandle, releaseHandle')).toBeGreaterThan(-1);
 	});
 
 	it('file deletion consults the releases', () => {
