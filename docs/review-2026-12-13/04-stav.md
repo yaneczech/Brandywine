@@ -2,7 +2,7 @@
 
 14. prosince 2026 · [Audit](01-audit.md) · [Implementační plán](02-plan.md) · [Cílový stav](03-cil.md)
 
-**Shrnutí.** Release candidate a vydání 0.2.0–0.2.1 uzavřely v kódu většinu nálezů P0 a P1. Otevřené zůstávají tři věci: diagnostika workeru, úplná identita zálohy a průchod scénářů K1–K10 na běžící instalaci. Před pilotem s reálnými daty chybí hlavně doložení, ne další funkce.
+**Shrnutí.** Release candidate a vydání 0.2.0–0.2.1 uzavřely v kódu většinu nálezů P0 a P1. Otevřené zůstávají dvě věci: úplná identita zálohy a průchod scénářů K1–K10 na běžící instalaci. Diagnostiku workeru doplnil #53. Před pilotem s reálnými daty chybí hlavně doložení, ne další funkce.
 
 Stav vychází z kontroly zdrojů na main 597aa9c (po vydání v0.2.1 a sloučení #50) a z CI. Ta na každém PR spouští kontrolu typů, lint, jednotkové a databázové testy, sestavení, e2e scénáře Playwright a zkoušku integrity zálohy a obnovy. Živý průchod rozhraním ani měření výkonu neproběhly. „Vyřešeno“ proto znamená vyřešeno v kódu a pokryto testy tam, kde je to uvedeno.
 
@@ -12,7 +12,7 @@ Stav vychází z kontroly zdrojů na main 597aa9c (po vydání v0.2.1 a sloučen
 |---|---|---|---|
 | A01 · P1 · První spuštění | Vyřešeno | Průvodce zapisuje `onboardedAt` ve stejné transakci jako vzorový manuál. `createSampleManual` přeskočí, co už existuje (`admin/welcome/+page.server.ts`). Testy `welcome.test.ts`, `welcome.db.test.ts`. | Ověřit K1 na běžící instalaci. |
 | A02 · P0 · Přístup a sdílení | Vyřešeno | Sdílené odkazy s platností a odvoláním, hash tokenu (`manual-access.ts`). `tokens.json` i MCP používají `canReadManual`. Pravidla pro originály v `original-downloads.ts`. Omezení počtu pokusů (#46). Testy `manual-access`, `manual-layout-access`, `brand-tokens-route`, `settings-access-mode`. | Projít matici K2 pro každou roli a režim. |
-| A03 · P0 · Zpracování souborů | Z větší části | Tabulka `asset_jobs` (migrace 0034) se zakládá v transakci s assetem. Worker úlohu převezme a výsledek zapíše v jedné transakci. Ztracené úlohy se znovu zařadí. Endpoint `assets/[id]/retry` a stav v knihovně. Test `media-queue.test.ts`. | Zbývá diagnostika (plán, balík 05): `/api/health` ověřuje jen PostgreSQL a Redis, `./brandywine doctor` jen to, že kontejner workeru běží. Chybí poslední aktivita workeru, stáří čekajících úloh a počet selhání. |
+| A03 · P0 · Zpracování souborů | Vyřešeno | Tabulka `asset_jobs` (migrace 0034) se zakládá v transakci s assetem; worker výsledek zapíše v jedné transakci a ztracené úlohy znovu zařadí. Opakování přes `assets/[id]/retry`. Worker posílá heartbeat do Redisu; nástěnka, `GET /api/diagnostics/media` a `./brandywine doctor` hlásí zastavený worker, úlohy čekající přes 15 min a selhání za 24 h (#53). Testy `media-queue`, `media-diagnostics`. | Ověřit K3 na běžící instalaci. |
 | A04 · P1 · Souběžná editace | Vyřešeno | Blok má `version` (migrace 0035), zastaralá změna dostane 409. Test `conflicts.db.test.ts`. | Ověřit K5 ve dvou záložkách. |
 | A05 · P1 · Publikace | Vyřešeno | Neměnná vydání v samostatném schématu (migrace 0036): náhled konceptu, kontrola před publikací, historie, návrat. Testy `releases-*`. | Projít K7 včetně návratu. |
 | A06 · P1 · Barvy a export | Vyřešeno | Pořadí barev i stylů se ukládá v jedné transakci (`colors/reorder`, `styles/reorder`). Klíče tokenů jsou jedinečné (`planKeys` v `color-tokens.ts`). CMYK nese svůj původ (`labelledCmyk`). Test `color-tokens.test.ts`. | Ověřit K6. |
@@ -41,7 +41,7 @@ Stav vychází z kontroly zdrojů na main 597aa9c (po vydání v0.2.1 a sloučen
 
 ## Doporučené pořadí
 
-1. **Diagnostika workeru** (A03, balík 05): poslední aktivita, stáří čekajících úloh a počty selhání v `/api/health` nebo v `doctor`. Malá změna, velký přínos pro provoz.
+1. ~~**Diagnostika workeru**~~ (A03, balík 05): hotovo v #53.
 2. **Obraz workeru v manifestu zálohy** (A09): jeden řádek v `backup_cmd`.
 3. **E2E průchod nahrání → náhled → stažení v CI** (A10). Poté upgradovat bullmq 6 v aplikaci i workeru najednou.
 4. **Ruční průchod K1–K9** na testovací instanci se zápisem výsledků; K10 změřit zvlášť.
