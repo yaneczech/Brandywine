@@ -7,8 +7,8 @@ import { defineModule } from '../types';
 export default defineModule({
 	id: 'ai',
 	href: '/admin/ai',
-	group: 'admin',
-	order: 5,
+	group: 'assets',
+	order: 40,
 	icon: IconSparkles,
 	label: () => (getLocale() === 'cs' ? 'Přístup pro AI' : 'AI access'),
 });
