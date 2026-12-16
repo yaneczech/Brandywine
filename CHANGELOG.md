@@ -8,6 +8,12 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Added
 
+- Activity log for administrators (Admin → Activity): every change through
+  the admin or an AI token with the person, time and field-by-field before
+  and after values, plus sign-ins and failed attempts, password resets,
+  releases and rollbacks; filters by person, area, source and date and a CSV
+  export. Passwords, tokens and secrets are never stored. Entries are kept
+  `AUDIT_RETENTION_DAYS` days, 365 by default (migration 0039)
 - AI can fill the manual: with a personal access token from Admin → AI
   access, the MCP server adds tools to create and edit pages, blocks,
   palettes, colours and text styles. Changes go to the draft under the

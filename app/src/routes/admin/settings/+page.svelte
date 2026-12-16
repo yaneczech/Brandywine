@@ -432,14 +432,14 @@
 .field label { font-size: var(--text-sm); font-weight: 500; }
 .field-hint  { font-size: var(--text-sm); color:var(--color-muted); line-height:1.5; }
 
-input[type="text"], select {
+select {
 	height:38px; padding: 0 12px;
 	border:1px solid var(--color-border); border-radius: var(--radius);
 	font-size: var(--text-base); background:var(--color-surface); color:var(--color-text);
 	width:100%; outline:none;
 	transition:border-color 0.15s, box-shadow 0.15s;
 }
-input:focus, select:focus { border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
+select:focus { border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
 
 /* ── Dev hint ────────────────────────────────────────────────────────────── */
 .dev-hint {
@@ -511,14 +511,7 @@ select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 	.btn-discard, .btn-save-bar { min-height: var(--control-h-lg); }
 	.sections { padding-bottom: calc(var(--space-16) + var(--space-8)); }
 	.section { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: var(--space-8) 0; }
-	input[type="text"], select { height: var(--control-h-lg); }
-	.rules-header { min-height: var(--control-h-lg); padding: 0 var(--space-3); }
-	.btn-reset-rules { min-height: var(--control-h-lg); }
-	.rule-row { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); gap: var(--space-2); }
-	.rule-inputs select { flex: 1 1 100%; width: 100%; height: var(--control-h-lg); }
-	.quote-inp { height: var(--control-h-lg) !important; flex: 0 0 52px; }
-	.rule-sep { flex: 1 1 auto; min-width: 0; text-align: center; }
-	.rule-preview { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+	select { height: var(--control-h-lg); }
 	.lic-links a { min-height: var(--control-h-lg); }
 	.lic-links { flex-wrap: wrap; }
 }

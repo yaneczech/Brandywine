@@ -13,10 +13,10 @@ const text = (id: string, locale: HelpLocale) => {
 	return [a.title[locale], a.summary[locale], ...a.sections[locale].flatMap((s) => [s.heading, ...s.body])].join('\n');
 };
 
-const TASK_SLUGS = ['assets', 'colors', 'typography', 'pages', 'access', 'audit', 'backup', 'plugins'];
+const TASK_SLUGS = ['assets', 'colors', 'typography', 'pages', 'access', 'audit', 'backup', 'plugins', 'activity'];
 
 describe('help articles', () => {
-	it('keeps the six original guides and adds the eight task guides with unique ids', () => {
+	it('keeps the six original guides and adds the task guides with unique ids', () => {
 		expect(HELP_ARTICLES.map((a) => a.id)).toEqual([
 			'first-manual', 'blocks', 'usage-examples', 'publishing', 'markdown', 'mcp', ...TASK_SLUGS,
 		]);

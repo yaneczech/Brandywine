@@ -15,6 +15,7 @@ import { createMagicToken } from '$server/auth';
 import { sendEmail, getAppUrl, actionEmail } from '$server/email';
 import * as m from '$lib/paraglide/messages';
 import { checkRateLimits, clientAddress, RATE_LIMITS, retryAfterMinutes, tooManyRequests } from '$server/rate-limit';
+import { recordAudit } from '$server/audit';
 
 export const POST: RequestHandler = async (event) => {
 	const { request } = event;
@@ -29,6 +30,7 @@ export const POST: RequestHandler = async (event) => {
 	if (!limit.ok) return tooManyRequests(limit.retryAfter, m.auth_rate_limited({ minutes: retryAfterMinutes(limit.retryAfter) }));
 
 	const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+	await recordAudit({ user: null, via: 'public' }, { action: 'auth.password_reset_requested', entityType: 'user', entityId: user?.id ?? null, entityLabel: email, meta: { knownAccount: !!user }, ip: clientAddress(event) });
 
 	if (user) {
 		const { token, expiresAt } = createMagicToken();

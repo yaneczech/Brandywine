@@ -18,6 +18,8 @@ declare global {
 			release?: { id: number; schemaName: string; view: 'draft' | 'published' };
 			/** The request was authenticated by a personal access token, not a session. */
 			viaToken?: boolean;
+			/** Name of that token, for the activity log. */
+			tokenName?: string;
 		}
 		interface PageData {
 			user?: User;

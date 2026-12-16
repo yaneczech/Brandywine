@@ -6,6 +6,7 @@ import { getSession } from '$server/auth';
 import { userForApiToken } from '$server/api-tokens';
 import { bearerToken, tokenAllows } from '$server/api-tokens-core';
 import { checkRateLimits, clientAddress, RATE_LIMITS } from '$server/rate-limit';
+import { auditApiChange } from '$server/audit';
 import { db, withContentSchema } from '$lib/db';
 import { currentRelease, ensureReleaseAligned } from '$lib/server/releases';
 import { RELEASE_VIEW_COOKIE, isReleaseReadPath, releaseBannerHtml, releaseViewFor } from '$lib/server/releases/scope';
@@ -76,8 +77,8 @@ const authHandle: Handle = async ({ event, resolve }) => {
 	// and only on the routes api-tokens-core allows
 	const token = event.locals.user ? null : bearerToken(event.request.headers.get('authorization'));
 	if (token) {
-		const user = await userForApiToken(token);
-		if (!user) {
+		const found = await userForApiToken(token);
+		if (!found) {
 			const limit = await checkRateLimits([[RATE_LIMITS.apiTokenByIp, [clientAddress(event)]]]);
 			const status = limit.ok ? 401 : 429;
 			return new Response(JSON.stringify({ message: limit.ok ? 'Invalid, expired or revoked token' : 'Too many attempts' }), {
@@ -95,11 +96,15 @@ const authHandle: Handle = async ({ event, resolve }) => {
 				headers: { 'Content-Type': 'application/json' },
 			});
 		}
-		event.locals.user = user;
+		event.locals.user = found.user;
 		event.locals.viaToken = true;
+		event.locals.tokenName = found.tokenName;
 	}
 	return resolve(event);
 };
+
+// Activity log: every successful change through the API, with the difference
+const auditHandle: Handle = async ({ event, resolve }) => auditApiChange(event, () => resolve(event));
 
 // Runtime plugins (Admin → Plugins) register their blocks before anything
 // reads the block registry; loaded once, then cached until a plugin changes.
@@ -136,4 +141,4 @@ const releaseHandle: Handle = async ({ event, resolve }) => {
 	return withContentSchema(current.schemaName, async () => await resolve(event, options));
 };
 
-export const handle: Handle = sequence(pluginsHandle, languageHandle, authHandle, releaseHandle);
+export const handle: Handle = sequence(pluginsHandle, languageHandle, authHandle, auditHandle, releaseHandle);

@@ -61,6 +61,15 @@ describe('MCP write tools', () => {
 		expect(textOf(result)).toContain('get_page_blocks');
 	});
 
+	it('lists colours from the { color, palette } rows of the colour API', async () => {
+		const { api } = fakeApi({
+			'GET /api/colors/palettes': { ok: true, status: 200, data: [{ id: 'pal', name: 'Brand', order: 0 }] },
+			'GET /api/colors': { ok: true, status: 200, data: [{ color: { id: 'c1', name: 'Primary', hex: '#92234a', paletteId: 'pal' }, palette: { id: 'pal', name: 'Brand' } }] },
+		});
+		const result = JSON.parse(textOf(await tool('list_colors').run({}, api)));
+		expect(result.colors).toEqual([{ id: 'c1', name: 'Primary', hex: '#92234a', paletteId: 'pal', pantoneRef: null, ralRef: null }]);
+	});
+
 	it('finds a page by path for get_page_blocks and returns ids and versions', async () => {
 		const { api } = fakeApi({
 			'GET /api/manual/pages': { ok: true, status: 200, data: [{ id: 'p1', title: 'Logo', slug: 'logo', parentId: null }] },

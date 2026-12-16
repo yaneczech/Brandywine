@@ -5,6 +5,8 @@ import { users } from '$db/schema';
 import { count } from 'drizzle-orm';
 import { hashPassword, createSession } from '$server/auth';
 import { createId } from '$lib/db/id';
+import { auditSignIn, recordAudit } from '$server/audit';
+import { diffRows } from '$server/audit-core';
 
 export const load: PageServerLoad = async () => {
 	// Setup only available when no users exist
@@ -14,7 +16,7 @@ export const load: PageServerLoad = async () => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies }) => {
+	default: async ({ request, cookies, getClientAddress }) => {
 		// Double-check: still no users (race condition guard)
 		const [{ value }] = await db.select({ value: count() }).from(users);
 		if (value > 0) return fail(403, { error: 'Setup already completed' });
@@ -32,6 +34,11 @@ export const actions: Actions = {
 			.insert(users)
 			.values({ id: createId(), email, name, role: 'admin', passwordHash })
 			.returning();
+
+		await recordAudit({ user: admin, via: 'admin' }, { action: 'user.created', entityType: 'user', entityId: admin.id, entityLabel: admin.email, changes: diffRows(null, admin), meta: { firstAdministrator: true } });
+		let ip = '';
+		try { ip = getClientAddress(); } catch { /* unknown behind a proxy without ADDRESS_HEADER */ }
+		await auditSignIn(admin, 'setup', ip);
 
 		const sessionId = await createSession(admin.id);
 		cookies.set('session', sessionId, {

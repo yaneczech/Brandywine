@@ -26,6 +26,7 @@ services:
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: "1"
       RATE_LIMIT: ${RATE_LIMIT:-on}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-365}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}

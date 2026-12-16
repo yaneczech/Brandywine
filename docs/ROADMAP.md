@@ -32,6 +32,8 @@ open an issue to discuss an item or propose a new one.
   for sign-in, e-mailed links, the manual password and share links
 - Edits to a block refuse to overwrite a newer version from another tab
 - Searchable help in Czech and English
+- Activity log for administrators with before/after values, sign-ins and a
+  CSV export
 - AI writes to the draft over MCP with personal access tokens (pages, blocks,
   colours, text styles); publishing stays with administrators
 - Extension points: block and module registries, compiled plugins, runtime

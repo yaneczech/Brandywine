@@ -13,6 +13,7 @@ import { hashPassword } from '$server/auth';
 import { invalidateLangCache } from '$server/lang-cache';
 import { createSampleManual, lockWelcomeSetup, type DbTransaction } from '$server/sample-manual';
 import { getLocale } from '$lib/paraglide/runtime';
+import { recordAudit, whoFrom } from '$server/audit';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!hasRole(locals.user?.role, 'admin')) redirect(302, '/admin');
@@ -71,12 +72,14 @@ export const actions: Actions = {
 			}, tx);
 		});
 		invalidateLangCache();
+		await recordAudit(whoFrom(locals), { action: 'settings.onboarded', entityType: 'settings', entityLabel: name, meta: { language, accessMode, sample, primaryColor: primaryColor.toLowerCase() } });
 		return { done: true, sample };
 	},
 
 	skip: async ({ locals }) => {
 		if (!hasRole(locals.user?.role, 'admin')) error(403, 'Forbidden');
 		await saveSettings({ onboardedAt: new Date() });
+		await recordAudit(whoFrom(locals), { action: 'settings.onboarding_skipped', entityType: 'settings' });
 		redirect(303, '/admin');
 	},
 };
