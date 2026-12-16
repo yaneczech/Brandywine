@@ -94,7 +94,8 @@ describe('K7 wiring', () => {
 		const hooks = src('src/hooks.server.ts');
 		expect(hooks).toMatch(/withContentSchema\(current\.schemaName/);
 		expect(hooks).toMatch(/isReleaseReadPath\(pathname, event\.request\.method\)/);
-		expect(hooks).toMatch(/sequence\(pluginsHandle, languageHandle, authHandle, releaseHandle\)/);
+		// The activity log runs after authentication, before the release switch
+		expect(hooks).toMatch(/sequence\(pluginsHandle, languageHandle, authHandle, auditHandle, releaseHandle\)/);
 		// session lookup and access settings must stay outside the release scope
 		expect(hooks.indexOf('authHandle, releaseHandle')).toBeGreaterThan(-1);
 	});
