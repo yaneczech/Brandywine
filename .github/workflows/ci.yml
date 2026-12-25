@@ -188,10 +188,24 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: app/.nvmrc
-      - name: Pull the service images (from a registry without Docker Hub's limit)
+      # Runners share addresses, so any one public registry can refuse a pull
+      # because of its limits. All three serve the same official images.
+      - name: Pull the service images
         run: |
+          pull() {
+            for attempt in 1 2 3; do
+              for registry in public.ecr.aws/docker/library mirror.gcr.io/library docker.io/library; do
+                if docker pull --quiet "$registry/$1"; then
+                  docker tag "$registry/$1" "$1"
+                  return 0
+                fi
+              done
+              sleep $((attempt * 10))
+            done
+            echo "::error::No registry served $1"
+            return 1
+          }
           for image in postgres:16-alpine redis:7-alpine caddy:2-alpine; do
-            docker pull --quiet "public.ecr.aws/docker/library/$image"
-            docker tag "public.ecr.aws/docker/library/$image" "$image"
+            pull "$image"
           done
       - run: node tests/stack/run.mjs --build
