@@ -504,6 +504,8 @@
 				const idx = assets.findIndex(x => x.id === target.id);
 				if (idx >= 0) assets[idx] = updated;
 				if (detailAsset?.id === target.id) detailAsset = updated;
+				// The file may no longer match the open folder or search
+				await invalidateAll();
 			} else {
 				const body = await res.json().catch(() => ({}));
 				assetActionError = body.message ?? m.assets_err_move();
@@ -1106,9 +1108,13 @@
 			{/if}
 			{#if matched > assets.length}
 				<div class="load-more">
-					<button type="button" class="btn btn-secondary" disabled={loadingMore} aria-busy={loadingMore} onclick={loadMore}>
-						{m.assets_load_more({ count: String(Math.min(data.pageSize, matched - assets.length)) })}
-					</button>
+					{#if data.assets.length < data.maxShown}
+						<button type="button" class="btn btn-secondary" disabled={loadingMore} aria-busy={loadingMore} onclick={loadMore}>
+							{m.assets_load_more({ count: String(Math.min(data.pageSize, matched - assets.length, data.maxShown - data.assets.length)) })}
+						</button>
+					{:else}
+						<p>{m.assets_load_limit({ count: String(data.maxShown) })}</p>
+					{/if}
 				</div>
 			{/if}
 		</div>

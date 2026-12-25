@@ -157,6 +157,8 @@ export const load: PageServerLoad = async ({ url }) => {
 		/** Files matching the filters; `assets` holds the first `shown` of them. */
 		matched: typeCounts[filters.type] ?? 0,
 		pageSize: PAGE_SIZE,
+		/** The list never holds more; beyond it the filters have to be narrowed. */
+		maxShown: MAX_SHOWN,
 		total,
 	};
 };

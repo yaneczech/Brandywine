@@ -400,6 +400,7 @@
 	"assets_stat_many": "files",
 	"assets_showing": "showing {shown} of {total}",
 	"assets_load_more": "Load {count} more",
+	"assets_load_limit": "Only the first {count} files are shown. Narrow the list with a folder, type or search.",
 	"manual_prev": "Previous",
 	"manual_next": "Next",
 	"dash_manual_desc": "Pages, content and quality checks for the public manual.",

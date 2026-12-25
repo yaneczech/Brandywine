@@ -85,6 +85,8 @@ export default async function performance() {
 		t.check('the library page opens an old folder', view.includes('file-20.png') && !view.includes('file-9999.png'));
 		const long = await admin.text('/admin/assets?show=400');
 		t.check('"Load more" adds files', (long.match(/filename:"/g) ?? []).length === 400, (long.match(/filename:"/g) ?? []).length);
+		const full = await admin.text('/admin/assets?show=5200');
+		t.check('at its limit the library asks to narrow the list instead of offering more', full.includes('Only the first 5000 files') && !/Load \d+ more/.test(full));
 
 		const ok = t.finish();
 		if (!ok) console.log(await stack.logs('app'));
