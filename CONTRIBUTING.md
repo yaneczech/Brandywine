@@ -106,8 +106,9 @@ artwork are in `scripts/demo/brandywine` and `art.mjs` there makes them.
 
 `site/` is the [website](https://yaneczech.github.io/Brandywine/): plain HTML
 and CSS, English in `index.html` and Czech in `cs/index.html`; change both.
-`site/build.sh` adds the logo and the README screenshots and prints the folder
-to open with any static server. A push to `main` publishes it.
+`site/build.sh` adds the logo, the README screenshots and the version from
+`app/package.json`, and prints the folder to open with any static server. A push
+to `main` publishes it.
 
 ## Releasing
 

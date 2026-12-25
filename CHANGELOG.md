@@ -6,6 +6,10 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+### Added
+
+- The website shows the current version next to the link to the latest release
+
 ## [0.3.1] - 2026-12-25
 
 Update with `./brandywine update`. The database does not change. Recommended
