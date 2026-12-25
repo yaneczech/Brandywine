@@ -88,17 +88,26 @@ the PR.
 
 ## README screenshots
 
-The pictures in the README show the brand manual of
-[Glyfontix](https://github.com/yaneczech/Glyfontix). A script sets it up in a
-throwaway installation and takes them again (Docker, macOS with Xcode command
-line tools, `npm ci` in `worker/`):
+The pictures in the README and on the website show Brandywine's own brand
+manual. A script sets it up in a throwaway installation and takes them again
+(Docker, macOS with Xcode command line tools, `npm ci` in `app/` and
+`worker/`):
 
 ```bash
-node scripts/demo/seed.mjs ../Glyfontix --build --shots
+node scripts/demo/seed.mjs --build --shots
 ```
 
 Without `--shots` the installation keeps running, which is handy for trying a
-change on a real brand. `setup.webp` is taken by hand.
+change on a real brand. The text of the manual is in `seed.mjs`; its logos and
+artwork are in `scripts/demo/brandywine` and `art.mjs` there makes them.
+`setup.webp` is taken by hand.
+
+## Website
+
+`site/` is the [website](https://yaneczech.github.io/Brandywine/): plain HTML
+and CSS, English in `index.html` and Czech in `cs/index.html`; change both.
+`site/build.sh` adds the logo and the README screenshots and prints the folder
+to open with any static server. A push to `main` publishes it.
 
 ## Releasing
 

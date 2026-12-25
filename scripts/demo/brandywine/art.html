@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Brandywine applications</title>
+<style>
+/* One board per use of the brand, 1600 px wide; ?name picks it. See art.mjs */
+@font-face { font-family: Geist; src: url(fonts/Geist.woff2); font-weight: 100 900; }
+@font-face { font-family: 'Geist Mono'; src: url(fonts/GeistMono.woff2); font-weight: 100 900; }
+:root { --raspberry: #92234a; --cellar: #721839; --rose: #ec9ab4; --pearl: #fcfaf7; --paper: #f6f4f0; --stone: #d2cbc2; --ink: #1c1a19; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1600px; height: 100vh; overflow: hidden; font: 400 24px/1.4 Geist; color: var(--ink); }
+.board { display: none; position: relative; width: 1600px; height: 100vh; overflow: hidden; }
+.board > *, .sheet > * { position: absolute; }
+.sheet { overflow: hidden; }
+.wine { background: var(--cellar); color: var(--pearl); }
+.lift { box-shadow: 0 2px 4px rgb(28 26 25 / .16), 0 24px 48px rgb(28 26 25 / .18); }
+h1 { font-weight: 500; line-height: 1.04; }
+.code { font-family: 'Geist Mono'; }
+</style>
+
+<div class="board" id="poster" style="background:var(--stone)">
+	<div class="sheet wine lift" style="left:170px;top:90px;width:580px;height:820px">
+		<img class="mark" src="files/brandywine-bottle-raspberry.svg" style="width:470px;left:190px;top:70px">
+		<h1 style="left:44px;top:44px;font-size:92px;width:480px">Open the manual</h1>
+		<img src="files/brandywine-logo-pearl.svg" style="left:44px;bottom:44px;width:180px">
+	</div>
+	<div class="sheet lift" style="left:850px;top:90px;width:580px;height:820px;background:var(--pearl)">
+		<img class="mark" src="files/brandywine-bottle-raspberry.svg" style="width:640px;left:-330px;top:-640px">
+		<img src="files/brandywine-logo-raspberry.svg" style="right:44px;top:44px;width:180px">
+	</div>
+</div>
+
+<div class="board" id="cards" style="background:var(--paper)">
+	<div class="sheet lift" style="left:160px;top:230px;width:760px;height:448px;background:var(--pearl)">
+		<img src="files/brandywine-logo-raspberry.svg" style="left:48px;top:48px;width:210px">
+		<p style="left:48px;bottom:44px;font-size:22px;line-height:1.45"><strong style="font-weight:500;font-size:28px">Alex Morgan</strong><br>Brand and design<br>alex@example.com</p>
+	</div>
+	<div class="sheet wine lift" style="left:680px;top:520px;width:760px;height:448px">
+		<img class="mark" src="files/brandywine-bottle-raspberry.svg" style="width:440px;left:270px;top:48px">
+	</div>
+</div>
+
+<div class="board wine" id="slide">
+	<img class="mark" src="files/brandywine-bottle-raspberry.svg" style="width:760px;left:860px;top:110px">
+	<img src="files/brandywine-logo-pearl.svg" style="left:88px;top:80px;width:260px">
+	<h1 style="left:88px;bottom:88px;font-size:124px;width:1240px">Brand guidelines, without the PDF</h1>
+</div>
+
+<div class="board" id="release" style="background:var(--pearl)">
+	<img class="mark" src="files/brandywine-bottle-raspberry.svg" style="width:380px;right:88px;top:52px">
+	<p style="left:88px;top:80px;font-size:34px;font-weight:500">New release</p>
+	<h1 style="left:74px;top:380px;font-size:400px;line-height:.9;font-weight:500;color:var(--raspberry);font-variant-numeric:tabular-nums">0.3</h1>
+	<p style="left:88px;bottom:80px;font-size:34px;line-height:1.4;width:760px">Activity log, AI writing to the draft and a library that searches every file.</p>
+</div>
+
+<div class="board" id="tote" style="background:var(--rose)">
+	<svg viewBox="0 0 1600 1000" width="1600" height="1000" style="left:0;bottom:0"><path d="M640 330C640 60 960 60 960 330" fill="none" stroke="#e9e3da" stroke-width="30"/><path d="M505 300H1095L1130 1010H470Z" fill="#fcfaf7"/><path d="M505 300H1095L1097 336H503Z" fill="#efe9e1"/></svg>
+	<img class="mark" src="files/brandywine-bottle-raspberry.svg" style="width:170px;left:715px;bottom:120px">
+</div>
+
+<div class="board" id="screen" style="background:var(--raspberry)">
+	<div class="sheet" style="left:140px;top:120px;width:1320px;height:900px;border-radius:12px;background:var(--pearl)">
+		<div style="inset:0 auto 0 0;width:300px;border-right:1px solid #e4dfd8"></div>
+		<img src="files/brandywine-logo-raspberry.svg" style="left:40px;top:36px;width:170px">
+		<p style="left:40px;top:150px;font-size:22px;line-height:2.2;color:#4d4844">Logo<br><span style="color:var(--raspberry);font-weight:500">Colours</span><br>Typography<br>Graphics<br>Voice</p>
+		<h1 style="left:370px;top:96px;font-size:76px">Colours</h1>
+		<p style="left:370px;top:196px;font-size:24px;color:#4d4844">Wine for the cover, pearl for the page.</p>
+		<div style="left:370px;top:290px;width:270px;height:330px;border-radius:6px;background:var(--raspberry)"></div>
+		<div style="left:664px;top:290px;width:270px;height:330px;border-radius:6px;background:var(--cellar)"></div>
+		<div style="left:958px;top:290px;width:270px;height:330px;border-radius:6px;background:var(--rose)"></div>
+		<p class="code" style="left:370px;top:640px;font-size:20px">#92234A</p>
+		<p class="code" style="left:664px;top:640px;font-size:20px">#721839</p>
+		<p class="code" style="left:958px;top:640px;font-size:20px">#EC9AB4</p>
+	</div>
+</div>
+<script>document.getElementById(location.search.slice(1) || 'poster').style.display = 'block';</script>

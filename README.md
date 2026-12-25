@@ -13,6 +13,8 @@
 </p>
 
 <p align="center">
+  <a href="https://yaneczech.github.io/Brandywine/"><strong>Website</strong></a>
+  ·
   <a href="#quick-start"><strong>Quick start</strong></a>
   ·
   <a href="#what-you-get"><strong>Features</strong></a>
@@ -33,11 +35,11 @@
 </p>
 
 <p align="center">
-  <img src="./docs/assets/screenshots/manual-landing.webp" alt="The landing page of the Glyfontix brand manual made with Brandywine, with chapter cards for logo, colours, typography, voice and tone, product images and downloads" width="900" />
+  <img src="./docs/assets/screenshots/manual-landing.webp" alt="The landing page of Brandywine's own brand manual, with a wine-red cover and chapter cards for logo, colours, typography, graphics, voice and tone, and use" width="900" />
 </p>
 
 <p align="center">
-  <sub>The pictures show the brand manual of <a href="https://github.com/yaneczech/Glyfontix">Glyfontix</a>, a free font manager for macOS.</sub>
+  <sub>The manual in the pictures is Brandywine's own.</sub>
 </p>
 
 ---
