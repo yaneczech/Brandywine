@@ -36,6 +36,9 @@ open an issue to discuss an item or propose a new one.
   CSV export
 - AI writes to the draft over MCP with personal access tokens (pages, blocks,
   colours, text styles); publishing stays with administrators
+- Stack tests on a real installation for every pull request: acceptance
+  scenarios, an update from the previous release and response times with
+  10,000 files
 - Extension points: block and module registries, compiled plugins, runtime
   plugins installed from a zip, events and signed webhooks
 - Self-hosting: one-line installer, welcome wizard, versioned app and worker
@@ -44,13 +47,11 @@ open an issue to discuss an item or propose a new one.
 
 ## Milestone A — Ready for a client pilot
 
-- Integration tests for upload → preview → download and for upgrading from
-  the previous release; then BullMQ 6 in the app and the worker together
-- The worker image and schema version in every backup manifest
+- BullMQ 6 in the app and the worker together, checked by the stack tests
 - Safer PDF handling and an optional virus scan for uploads
 - Signed container images with a software bill of materials
-- The acceptance run K1–K10 on a test installation, with recorded results
-  ([status](./review-2026-12-13/04-stav.md))
+- The rest of the acceptance run: K9 with real readers and the open parts of
+  K1, K3 and K8 ([status](./review-2026-12-13/04-stav.md))
 
 ## Milestone B — A manual you can publish
 

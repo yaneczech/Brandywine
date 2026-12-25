@@ -4,7 +4,7 @@
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import type { PageData } from './$types';
 	import type { FolderWithCount } from './+page.server';
-	import { invalidateAll } from '$app/navigation';
+	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import * as m from '$lib/paraglide/messages';
@@ -40,11 +40,53 @@
 			if (fresh && fresh !== currentDetail) detailAsset = fresh;
 		}
 	});
-	let activeFolderId = $state<string | null>(null); // null = all
-	let activeTag      = $state<string | null>(null);
-	let search         = $state('');
-	let typeFilter     = $state('all');
-	let sortKey        = $state<'date' | 'name' | 'size'>('date');
+	// Filters live in the address; the server applies them to the whole library
+	const initial = untrack(() => data.filters);
+	let activeFolderId = $state<string | null>(initial.folder); // null = all
+	let activeTag      = $state<string | null>(initial.tag);
+	let search         = $state(initial.search);
+	let typeFilter     = $state<string>(initial.type);
+	let sortKey        = $state<'date' | 'name' | 'size'>(initial.sort);
+
+	function filterQuery(f: { folder: string | null; tag: string | null; search: string; type: string; sort: string }) {
+		const pairs: [string, string][] = [];
+		if (f.folder)          pairs.push(['folder', f.folder]);
+		if (f.tag)             pairs.push(['tag', f.tag]);
+		if (f.search.trim())   pairs.push(['q', f.search.trim()]);
+		if (f.type !== 'all')  pairs.push(['type', f.type]);
+		if (f.sort !== 'date') pairs.push(['sort', f.sort]);
+		return new URLSearchParams(pairs).toString();
+	}
+	const wantedQuery = $derived(filterQuery({ folder: activeFolderId, tag: activeTag, search, type: typeFilter, sort: sortKey }));
+	const openQuery = (query: string) =>
+		goto(query ? `?${query}` : '/admin/assets', { replaceState: true, keepFocus: true, noScroll: true });
+
+	$effect(() => {
+		const query = wantedQuery;
+		if (query === untrack(() => filterQuery(data.filters))) return;
+		const typing = search.trim() !== untrack(() => data.filters.search);
+		const timer = setTimeout(() => openQuery(query), typing ? 250 : 0);
+		return () => clearTimeout(timer);
+	});
+
+	// Following a link to this page (e.g. the main menu) or going back
+	afterNavigate(({ type }) => {
+		if (type !== 'link' && type !== 'popstate') return;
+		({ folder: activeFolderId, tag: activeTag, search, type: typeFilter, sort: sortKey } = data.filters);
+	});
+
+	// Deleted files leave the list before the next load
+	const matched = $derived(data.matched - (data.assets.length - assets.length));
+	let loadingMore = $state(false);
+	async function loadMore() {
+		loadingMore = true;
+		try {
+			const show = `show=${data.assets.length + data.pageSize}`;
+			await openQuery([filterQuery(data.filters), show].filter(Boolean).join('&'));
+		} finally {
+			loadingMore = false;
+		}
+	}
 	let viewMode       = $state<'grid' | 'list'>('grid');
 	const expandedFolders = new SvelteSet<string>();
 
@@ -184,44 +226,6 @@
 	$effect(() => { if (detailAsset) activeDrawerPage = 0; });
 
 	// ── Derived ───────────────────────────────────────────────────────────────
-	function mimeCategory(mime: string) {
-		if (mime.startsWith('image/'))  return 'image';
-		if (mime.startsWith('video/'))  return 'video';
-		if (mime.startsWith('font/'))   return 'font';
-		if (mime.includes('pdf') || mime === 'application/postscript') return 'document';
-		if (mime.startsWith('application/')) return 'document';
-		return 'other';
-	}
-
-	function visibleAssets() {
-		let list = [...assets];
-		if (activeFolderId !== null) list = list.filter(a => a.folderId === activeFolderId);
-		if (activeTag)               list = list.filter(a => (a.tags ?? []).includes(activeTag!));
-		if (search) {
-			const q = search.toLowerCase();
-			list = list.filter(a =>
-				a.filename.toLowerCase().includes(q) ||
-				(a.tags ?? []).some(t => t.toLowerCase().includes(q)) ||
-				(getFolderById(a.folderId ?? null)?.name ?? '').toLowerCase().includes(q) ||
-				mimeLabel(a.mime).toLowerCase().includes(q)
-			);
-		}
-		if (typeFilter !== 'all')    list = list.filter(a => mimeCategory(a.mime) === typeFilter);
-		list.sort((a, b) => {
-			if (sortKey === 'name') return a.filename.localeCompare(b.filename);
-			if (sortKey === 'size') return Number(b.size) - Number(a.size);
-			return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-		});
-		return list;
-	}
-
-	function typeCounts() {
-		const source = activeFolderId !== null ? assets.filter(a => a.folderId === activeFolderId) : assets;
-		const c: Record<string, number> = { all: source.length };
-		for (const a of source) { const k = mimeCategory(a.mime); c[k] = (c[k] ?? 0) + 1; }
-		return c;
-	}
-
 	// ── Thumbnails ────────────────────────────────────────────────────────────
 	function thumbUrl(a: Asset): string | null {
 		if (a.thumbnailPath) return `/uploads/${a.thumbnailPath.replace(/\\/g, '/')}`;
@@ -846,9 +850,9 @@
 				</div>
 			<a class="admin-help-link" href="/admin/help/assets" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Návod k souborům (nová záložka)' : 'Asset guide (new tab)'}</a>
 				<span class="page-count">
-					{visibleAssets().length} {visibleAssets().length === 1 ? m.assets_stat_one() : m.assets_stat_many()}
-					{#if data.total > assets.length}
-						<span class="page-count-warn" title="Showing {assets.length} of {data.total} total">· showing first {assets.length}</span>
+					{matched} {matched === 1 ? m.assets_stat_one() : m.assets_stat_many()}
+					{#if matched > assets.length}
+						<span class="page-count-shown">· {m.assets_showing({ shown: String(assets.length), total: String(matched) })}</span>
 					{/if}
 				</span>
 			</div>
@@ -908,11 +912,10 @@
 		<div class="filter-bar">
 			<div class="type-tabs" role="group" aria-label={m.assets_detail_type()}>
 				{#each TYPE_TABS as tab (tab.key)}
-					{@const c = typeCounts()}
 					<button class="type-tab" class:active={typeFilter === tab.key} aria-pressed={typeFilter === tab.key}
 						onclick={() => (typeFilter = tab.key)}>
 						{tab.label}
-						{#if c[tab.key]}<span class="tab-count">{c[tab.key]}</span>{/if}
+						{#if data.typeCounts[tab.key]}<span class="tab-count">{data.typeCounts[tab.key]}</span>{/if}
 					</button>
 				{/each}
 			</div>
@@ -956,7 +959,7 @@
 
 		<!-- Grid / List -->
 		<div class="content-area">
-			{#if visibleAssets().length === 0}
+			{#if assets.length === 0}
 				{@const filtered = !!(search || typeFilter !== 'all' || activeTag)}
 				<EmptyState
 					icon={filtered ? IconSearch : IconUpload}
@@ -981,9 +984,9 @@
 				{:else if viewMode === 'grid'}
 					<!-- Inject @font-face for all visible font assets so card previews render the actual typeface -->
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -- fontFaceStyles() allowlists the family and URL-encodes the storage path. -->
-					{@html fontFaceStyles(visibleAssets())}
+					{@html fontFaceStyles(assets)}
 					<div class="asset-grid">
-					{#each visibleAssets() as a (a.id)}
+					{#each assets as a (a.id)}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 						<div class="asset-card"
 							class:sel={selected.has(a.id)}
@@ -1062,7 +1065,7 @@
 						<span class="lh-tags">{m.assets_tags_title()}</span>
 						<span class="lh-actions"></span>
 					</div>
-					{#each visibleAssets() as a (a.id)}
+					{#each assets as a (a.id)}
 						{@const thumb = thumbUrl(a)}
 						{@const MimeIcon = mimeIcon(a.mime)}
 						<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
@@ -1099,6 +1102,13 @@
 							</span>
 						</div>
 					{/each}
+				</div>
+			{/if}
+			{#if matched > assets.length}
+				<div class="load-more">
+					<button type="button" class="btn btn-secondary" disabled={loadingMore} aria-busy={loadingMore} onclick={loadMore}>
+						{m.assets_load_more({ count: String(Math.min(data.pageSize, matched - assets.length)) })}
+					</button>
 				</div>
 			{/if}
 		</div>
@@ -2096,8 +2106,8 @@
 /* Mobile nav button — hidden on desktop */
 .mobile-nav-btn { display:none; }
 
-/* Page count warn */
-.page-count-warn { font-size: var(--text-xs); color:var(--color-warning); }
+.page-count-shown { font-size: var(--text-xs); color:var(--color-muted); }
+.load-more { display:flex; justify-content:center; padding: var(--space-6) 0; }
 
 /* Mobile sidebar sheet */
 .mobile-sidebar-backdrop {

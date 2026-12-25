@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
+	import BrandFontFaces from '../_shared/BrandFontFaces.svelte';
 	import { configList } from '../_shared/config';
 	import { IconCheck } from '$lib/icons';
 	import { useManualStrings } from '$lib/manual/ui-strings';
@@ -13,6 +14,8 @@
 	const usageRows = $derived(list<{ label: string; fontIds?: string[] }>('rows').filter(r => r?.label));
 	const usageFonts = $derived((() => { const ids = new Set(usageRows.flatMap(r => r.fontIds ?? [])); return data.fontRows.filter(f => ids.has(f.id)); })());
 </script>
+
+<BrandFontFaces fontRows={usageFonts} fontFileRows={data.fontFileRows} />
 
 {#if usageRows.length && usageFonts.length}
 	<div class="table-wrap">

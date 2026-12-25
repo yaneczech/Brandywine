@@ -132,6 +132,10 @@ services:
       PGUSER: brandywine
       PGDATABASE: brandywine
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      # Recorded in every snapshot's manifest.txt
+      BRANDYWINE_VERSION: ${BRANDYWINE_VERSION:-latest}
+      BRANDYWINE_APP_IMAGE: ${BRANDYWINE_IMAGE:-ghcr.io/yaneczech/brandywine}:${BRANDYWINE_VERSION:-latest}
+      BRANDYWINE_WORKER_IMAGE: ${BRANDYWINE_WORKER_IMAGE:-ghcr.io/yaneczech/brandywine-worker}:${BRANDYWINE_VERSION:-latest}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:

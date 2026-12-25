@@ -111,7 +111,9 @@ A backup folder contains `database.dump` (PostgreSQL custom format),
 `uploads.tar.gz`, `plugins.tar.gz`, `manifest.txt` and `SHA256SUMS`. The
 checksums are written with `sha256sum`, or `shasum -a 256` where that is the
 tool available (macOS, BSD); without either, the backup has no `SHA256SUMS`
-and a warning says so.
+and a warning says so. The manifest names the Brandywine version, the number
+of database migrations and the app and worker images; to undo an update
+completely, set `BRANDYWINE_VERSION` in `.env` to that version before restoring.
 
 `./brandywine restore` checks the backup **before** it makes the safety
 backup, stops any service or changes any data:
@@ -127,6 +129,13 @@ backup, stops any service or changes any data:
 
 If any check fails, the restore stops with "Nothing was changed." Checking a
 backup with `SHA256SUMS` needs `sha256sum` or `shasum` on the server.
+
+The database is then loaded into a second database next to the live one, so
+the server briefly needs free space for both. Only when that succeeded does
+the restore stop the app and swap the two; if loading fails, Brandywine keeps
+running with its current data. The result is exactly the state of the backup:
+releases published later are gone, and a backup of an older version gets the
+missing migrations when the app starts.
 
 Backups from older versions are still accepted, with a warning:
 

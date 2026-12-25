@@ -199,7 +199,14 @@ build_snapshot() {
 	pg_dump -Fc > "$1/database.dump" || { REASON='pg_dump could not dump the database'; return 1; }
 	archive "$UPLOADS_DIR" "$1/uploads.tar.gz" || { REASON="cannot archive the uploads ($UPLOADS_DIR)"; return 1; }
 	archive "$PLUGINS_DIR" "$1/plugins.tar.gz" || { REASON="cannot archive the runtime plugins ($PLUGINS_DIR)"; return 1; }
-	printf 'created_at=%s\nmigration_count=%s\nsource=automatic\ncreated_epoch=%s\n' "$3" "$MIGRATIONS" "$2" > "$1/manifest.txt" \
+	# Image names come from docker-compose.yml: without the Docker socket the
+	# service cannot look up the exact image IDs a manual backup records
+	{
+		printf 'created_at=%s\nmigration_count=%s\n' "$3" "$MIGRATIONS"
+		printf 'brandywine_version=%s\n' "${BRANDYWINE_VERSION:-unknown}"
+		printf 'app_image=%s\nworker_image=%s\n' "${BRANDYWINE_APP_IMAGE:-unknown}" "${BRANDYWINE_WORKER_IMAGE:-unknown}"
+		printf 'source=automatic\ncreated_epoch=%s\n' "$2"
+	} > "$1/manifest.txt" \
 		|| { REASON='cannot write manifest.txt'; return 1; }
 	(cd -- "$1" && sha256 database.dump uploads.tar.gz plugins.tar.gz > SHA256SUMS) \
 		|| { REASON='cannot write SHA256SUMS'; return 1; }

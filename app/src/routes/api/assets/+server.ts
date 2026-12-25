@@ -3,12 +3,13 @@ import type { RequestHandler } from './$types';
 import { json, error } from '@sveltejs/kit';
 import { db } from '$db';
 import { assets } from '$db/schema';
-import { inArray, isNull, or, desc, like, and, eq } from 'drizzle-orm';
+import { count, inArray, eq } from 'drizzle-orm';
 import { accessibleResources } from '$server/permissions';
 import { saveFile } from '$lib/server/storage';
 import { plannedMediaKinds, recordMediaJobs, dispatchMediaJobs } from '$lib/server/queue';
 import { createHash } from 'crypto';
 import { emit } from '$server/events';
+import { assetOrder, assetWhere, parseAssetFilters } from '$server/asset-library';
 
 // Keep in sync with BODY_SIZE_LIMIT (app/Dockerfile, docs/INSTALL.md) and the
 // Caddy request_body max_size, which leave room for multipart overhead.
@@ -82,58 +83,27 @@ function detectMime(buf: Buffer, filename: string): string {
 export const GET: RequestHandler = async ({ locals, url }) => {
 	if (!locals.user) error(401, 'Unauthorized');
 
-	const page   = Math.max(1, Number(url.searchParams.get('page') ?? 1));
-	const limit  = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 60)));
-	const offset = (page - 1) * limit;
-	const search = url.searchParams.get('q')?.trim() ?? '';
-	const type   = url.searchParams.get('type') ?? ''; // image | video | document | other
-	const folder = url.searchParams.get('folder') ?? '';
+	const page   = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+	const limit  = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') ?? 60) || 60));
+	const filters = parseAssetFilters(url.searchParams);
 
-	const mimeFilter: Record<string, string> = {
-		image: 'image/%', video: 'video/%',
-		document: 'application/pdf', font: 'font/%',
-	};
-
-	function buildWhere(folderIds?: string[]) {
-		const conditions = [];
-		if (search)                  conditions.push(like(assets.filename, `%${search}%`));
-		if (type && mimeFilter[type]) conditions.push(like(assets.mime, mimeFilter[type]));
-		if (folder)                  conditions.push(eq(assets.folderId, folder));
-		else if (folderIds)          conditions.push(or(isNull(assets.folderId), inArray(assets.folderId, folderIds))!);
-		return conditions.length ? and(...conditions) : undefined;
+	let where = assetWhere(filters);
+	if (!canEdit(locals.user.role)) {
+		// Members only see files in folders shared with them; files outside any
+		// folder are not implicitly shared.
+		const folderIds = await accessibleResources(locals.user, 'folder', 'read');
+		if (folderIds.length === 0) return json({ data: [], page, limit, total: 0 });
+		if (filters.folder && !folderIds.includes(filters.folder)) filters.folder = null;
+		where = assetWhere(filters, inArray(assets.folderId, folderIds));
 	}
 
-	if (canEdit(locals.user.role)) {
-		const rows = await db.select().from(assets)
-			.where(buildWhere())
-			.orderBy(desc(assets.createdAt))
-			.limit(limit).offset(offset);
-		return json({ data: rows, page, limit });
-	}
-
-	const folderIds = await accessibleResources(locals.user, 'folder', 'read');
-	if (folderIds.length === 0) return json({ data: [], page, limit });
-
-	// Non-admins only see assets that belong to explicitly accessible folders.
-	// Root assets (folderId IS NULL) are not implicitly shared with all users.
-	function buildWhereNonAdmin() {
-		const conditions = [];
-		if (search)                  conditions.push(like(assets.filename, `%${search}%`));
-		if (type && mimeFilter[type]) conditions.push(like(assets.mime, mimeFilter[type]));
-		// Always scope to accessible folders (never expose root assets)
-		if (folder && folderIds.includes(folder)) {
-			conditions.push(eq(assets.folderId, folder));
-		} else {
-			conditions.push(inArray(assets.folderId, folderIds));
-		}
-		return conditions.length ? and(...conditions) : undefined;
-	}
-
-	const rows = await db.select().from(assets)
-		.where(buildWhereNonAdmin())
-		.orderBy(desc(assets.createdAt))
-		.limit(limit).offset(offset);
-	return json({ data: rows, page, limit });
+	const [rows, [{ total }]] = await Promise.all([
+		db.select().from(assets).where(where)
+			.orderBy(...assetOrder(filters.sort))
+			.limit(limit).offset((page - 1) * limit),
+		db.select({ total: count() }).from(assets).where(where),
+	]);
+	return json({ data: rows, page, limit, total });
 };
 
 export const POST: RequestHandler = async ({ request, locals }) => {

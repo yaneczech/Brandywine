@@ -574,6 +574,15 @@ verify_backup() {
 	fi
 }
 
+# service_image SERVICE — ID of the image the service's container was made from.
+# Also for a stopped container: a backup must work while the worker is down.
+service_image() {
+	_container=$(compose ps -a -q "$1" | head -n 1)
+	_image=''
+	[ -z "$_container" ] || _image=$(docker inspect -f '{{.Image}}' "$_container" 2>/dev/null) || _image=''
+	printf '%s' "${_image:-unknown}"
+}
+
 backup_cmd() {
 	require_docker
 	validate_env
@@ -586,7 +595,9 @@ backup_cmd() {
 	{
 		printf 'created_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		printf 'migration_count=%s\n' "$(compose exec -T db psql -U brandywine -d brandywine -Atc 'SELECT count(*) FROM drizzle.__drizzle_migrations')"
-		printf 'app_image=%s\n' "$(docker inspect -f '{{.Image}}' "$(compose ps -q app)")"
+		printf 'brandywine_version=%s\n' "$(env_value BRANDYWINE_VERSION | grep . || echo latest)"
+		printf 'app_image=%s\n' "$(service_image app)"
+		printf 'worker_image=%s\n' "$(service_image worker)"
 	} > "$destination/manifest.txt"
 	sums_tool=$(sha256_tool)
 	if [ -n "$sums_tool" ]; then
@@ -645,6 +656,22 @@ resume_auto_backups_on_exit() {
 	fi
 }
 
+# load_database DUMP — loads the dump into a new database next to the live one.
+# Restoring over the live database with pg_restore --clean is not enough: it
+# leaves everything created after the backup (published releases, tables of
+# newer migrations), whose dependencies then make the restore fail half-way.
+# Until the caller swaps the two databases, nothing has changed.
+load_database() {
+	step 'Loading the database'
+	compose exec -T db dropdb -U brandywine --if-exists --force brandywine_restore
+	compose exec -T db createdb -U brandywine -T template0 brandywine_restore
+	if ! compose exec -T db pg_restore -U brandywine -d brandywine_restore --no-owner --exit-on-error < "$1"; then
+		compose exec -T db dropdb -U brandywine --if-exists --force brandywine_restore || true
+		fail 'The database in this backup could not be loaded. Nothing was changed; Brandywine keeps running with its current data.'
+	fi
+	dry_run || ok 'Database loaded'
+}
+
 restore_cmd() {
 	# --yes is picked up for every command at the bottom of this script
 	source_dir=${1:-}
@@ -662,9 +689,12 @@ restore_cmd() {
 	fi
 	safety_backup="backups/pre-restore-$(date -u +%Y%m%dT%H%M%SZ)"
 	backup_cmd "$safety_backup"
+	load_database "$source_dir/database.dump"
 	restore_changing=1
 	compose stop app worker
-	compose exec -T db pg_restore -U brandywine -d brandywine --clean --if-exists --no-owner < "$source_dir/database.dump"
+	compose exec -T db psql -X -q -U brandywine -d postgres -v ON_ERROR_STOP=1 \
+		-c 'DROP DATABASE brandywine WITH (FORCE)' \
+		-c 'ALTER DATABASE brandywine_restore RENAME TO brandywine'
 	compose run --rm --no-deps -T --entrypoint sh app -c 'find /uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzf - -C /uploads' < "$source_dir/uploads.tar.gz"
 	# Backups made before runtime plugins existed have no plugins.tar.gz
 	if [ "$backup_has_plugins" = 1 ]; then

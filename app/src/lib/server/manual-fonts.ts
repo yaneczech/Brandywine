@@ -76,8 +76,10 @@ function fontFaces(font: FontRow, files: FileRow[]): string {
 		.map((f) => {
 			const src = `url('${cssQuoted(fileUrl(f.storagePath))}') format('${FORMAT[f.format]}')`;
 			const italic = /italic|oblique/i.test(f.originalName);
-			const wght = (f.axes ?? []).find((a) => a.tag === 'wght');
-			const weight = f.isVariable && wght ? `${Math.round(wght.min)} ${Math.round(wght.max)}` : String(staticWeight(f, font));
+			// Axes are entered for the typeface in Admin → Typography, not per file
+			const axes = f.isVariable && f.axes?.length ? f.axes : font.isVariable ? font.variableAxes : null;
+			const wght = (axes ?? []).find((a) => a.tag === 'wght');
+			const weight = wght ? `${Math.round(wght.min)} ${Math.round(wght.max)}` : String(staticWeight(f, font));
 			return `@font-face { font-family: '${family}'; src: ${src}; font-weight: ${weight}; font-style: ${italic ? 'italic' : 'normal'}; font-display: swap; }`;
 		})
 		.join('\n');

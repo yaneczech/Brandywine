@@ -91,6 +91,9 @@
 		add('--manual-muted',   pick(brand?.manualMutedColor,      brand?.manualMutedColorDark),      'muted');
 		if (data.manualFonts?.body) pairs.push(`--manual-font:${data.manualFonts.body}`);
 		if (data.manualFonts?.heading) pairs.push(`--manual-font-heading:${data.manualFonts.heading}`);
+		// The alternates below are drawn for the default typeface; in another font
+		// the same feature can be anything (small capitals in EB Garamond)
+		if (data.manualFonts?.body || data.manualFonts?.heading) pairs.push('--manual-font-features:normal');
 		return pairs.join(';');
 	});
 
@@ -636,13 +639,14 @@
 		--manual-ease: cubic-bezier(.2, .7, .2, 1);
 		--manual-font: var(--font-sans);
 		--manual-font-heading: var(--manual-font);
+		--manual-font-features: "ss01";
 		--manual-mono: var(--font-mono);
 		min-height: 100vh;
 		min-height: 100dvh;
 		display: flex;
 		flex-direction: column;
 		font-family: var(--manual-font);
-		font-feature-settings: "ss01";
+		font-feature-settings: var(--manual-font-features);
 		font-size: var(--text-lg);
 		line-height: 1.5;
 		color: var(--manual-ink);
@@ -772,7 +776,8 @@
 		text-decoration: none;
 		border-radius: var(--manual-control-radius);
 	}
-	.logo-img { display: block; width: auto; height: auto; max-width: 140px; max-height: 32px; }
+	/* A fixed height: an SVG with only a viewBox has no size of its own */
+	.logo-img { display: block; flex: none; width: auto; height: 32px; max-width: 140px; object-fit: contain; object-position: left center; }
 	.logo-fallback {
 		width: 30px;
 		height: 30px;

@@ -151,9 +151,10 @@
 		</button>
 		{#if customMode || isCustom}
 			<div class="bcp-custom-row">
-				<input type="color" value={pickerColor} onchange={(e) => value = (e.currentTarget as HTMLInputElement).value} />
+				<input type="color" aria-label={m.brandcolor_custom()} value={pickerColor} onchange={(e) => value = (e.currentTarget as HTMLInputElement).value} />
 				<input
 					class="mono"
+					aria-label={m.brandcolor_custom()}
 					bind:value
 					{placeholder}
 					spellcheck="false"

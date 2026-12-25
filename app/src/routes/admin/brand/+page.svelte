@@ -454,7 +454,7 @@
 					<span>{m.brand_primary_color()}</span>
 					<div class="color-input">
 						<input type="color" value={primaryColorInputValue} oninput={(e) => (s.primaryColor = (e.currentTarget as HTMLInputElement).value)} />
-						<input bind:value={s.primaryColor} class="mono" placeholder="#92234A" />
+						<input bind:value={s.primaryColor} class="mono" aria-label={m.brand_primary_color()} placeholder="#92234A" />
 						<span class="swatch" style="background:{s.primaryColor ?? '#92234A'}"></span>
 					</div>
 				</label>
@@ -820,6 +820,7 @@
 						/>
 						<input
 							type="number"
+							aria-label={m.brand_corner_radius()}
 							min="0"
 							max="32"
 							step="1"
