@@ -22,7 +22,9 @@ jobs:
     # repository secrets are involved.
     services:
       postgres:
-        image: postgres:16-alpine
+        # Docker Hub limits anonymous pulls per address and failed runs with 429;
+        # this is the same official image on Amazon's public registry
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: brandywine
           POSTGRES_PASSWORD: brandywine_ci
@@ -36,7 +38,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -174,3 +176,22 @@ jobs:
       - run: npm run check
       # Builds dist/ and runs the node:test suites against it (tests/*.mjs)
       - run: npm test
+
+  stack:
+    name: Stack — acceptance, upgrade, performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The whole installation in real containers, built from this commit.
+    # Passwords are random and exist only inside the job.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: app/.nvmrc
+      - name: Pull the service images (from a registry without Docker Hub's limit)
+        run: |
+          for image in postgres:16-alpine redis:7-alpine caddy:2-alpine; do
+            docker pull --quiet "public.ecr.aws/docker/library/$image"
+            docker tag "public.ecr.aws/docker/library/$image" "$image"
+          done
+      - run: node tests/stack/run.mjs --build

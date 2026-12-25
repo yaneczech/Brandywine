@@ -9,13 +9,15 @@
  * original. "Published download" means the manual currently offers the file:
  * an enabled block on an enabled page selects the asset (asset blocks, see
  * manual-assets.ts) or names its path (logo variants, images), a page uses it
- * as its image, or the brand settings use it as logo/favicon.
+ * as its image, or the brand settings use it as logo/favicon. A font file
+ * counts when the manual is set in that font or shows it in a type block:
+ * the page cannot be drawn without it.
  *
  * Manual access itself is decided by `resolveManualAccess` from live settings
  * and share links; this module only adds the original-file rule on top.
  */
 import { db } from '$db';
-import { assetVersions, assets, brandSettings, manualBlocks, manualPages } from '$db/schema';
+import { assetVersions, assets, brandSettings, manualBlocks, manualPages, typographyFontFiles } from '$db/schema';
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { ASSET_BLOCK_SELECTION, assetFilterForBlock, type AssetFilter } from '$server/manual-assets';
 import { can } from '$server/permissions';
@@ -62,6 +64,41 @@ export async function findOriginalByPath(relativePath: string): Promise<Original
 
 function likeContains(value: string): string {
 	return `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/** Blocks that render text in the brand fonts */
+const FONT_BLOCKS = ['typography', 'text_styles', 'font_usage'];
+
+/** Whether readers need this font file to see the live manual. */
+async function isManualFont(storagePath: string): Promise<boolean> {
+	const [file] = await db
+		.select({ fontId: typographyFontFiles.fontId })
+		.from(typographyFontFiles)
+		.where(eq(typographyFontFiles.storagePath, storagePath))
+		.limit(1);
+	if (!file) return false;
+
+	const [brand] = await db
+		.select({ heading: brandSettings.manualHeadingFontId, body: brandSettings.manualBodyFontId })
+		.from(brandSettings)
+		.where(eq(brandSettings.id, 1));
+	if (brand?.heading === file.fontId || brand?.body === file.fontId) return true;
+
+	const blocks = await db
+		.select({ type: manualBlocks.type, config: manualBlocks.config })
+		.from(manualBlocks)
+		.innerJoin(manualPages, eq(manualPages.id, manualBlocks.pageId))
+		.where(and(
+			eq(manualBlocks.enabled, true),
+			eq(manualPages.enabled, true),
+			inArray(manualBlocks.type, FONT_BLOCKS),
+		));
+	return blocks.some(({ type, config }) => {
+		if (type === 'font_usage') return JSON.stringify(config ?? {}).includes(file.fontId);
+		// A type specimen shows all fonts unless some are picked
+		const picked = type === 'typography' ? (config as { fontIds?: unknown } | null)?.fontIds : null;
+		return !Array.isArray(picked) || !picked.length || picked.includes(file.fontId);
+	});
 }
 
 /** Whether the live manual offers this original to its readers. */
@@ -117,7 +154,9 @@ export async function isPublishedOriginal(file: OriginalFile): Promise<boolean> 
 			),
 		))
 		.limit(1);
-	return Boolean(brandRef);
+	if (brandRef) return true;
+
+	return isManualFont(file.storagePath);
 }
 
 /**

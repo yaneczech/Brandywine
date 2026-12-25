@@ -44,12 +44,18 @@ tar_gz() { cd "$state/$1" && tar -cf - . | gzip -c; }
 
 case "$*" in
 	info|'compose version'*|'compose config --quiet'|'compose stop app worker'|'compose up -d app worker proxy'|'compose exec -T app wget '*) ;;
-	'compose ps -q app') echo fake-app-container ;;
+	'compose ps -a -q app') echo fake-app-container ;;
+	'compose ps -a -q worker') echo fake-worker-container ;;
 	# The optional automatic-backup service runs while $state/backup-running exists
 	'compose ps --status running -q backup') [ ! -f "$state/backup-running" ] || echo fake-backup-container ;;
 	'compose stop backup') rm -f "$state/backup-running" ;;
 	'compose up -d --no-deps backup') : > "$state/backup-running" ;;
+	'inspect '*fake-worker-container) echo sha256:fake-worker-image ;;
 	'inspect '*) echo sha256:fake-app-image ;;
+	# Restore loads into a second database and then swaps the two
+	'compose exec -T db dropdb '*' brandywine_restore') rm -f "$state/restore.dump" ;;
+	'compose exec -T db createdb '*' brandywine_restore') : > "$state/restore.dump" ;;
+	'compose exec -T db psql '*'DROP DATABASE brandywine '*'RENAME TO brandywine') mv "$state/restore.dump" "$state/db.dump" ;;
 	'compose exec -T db psql '*) echo 7 ;;
 	'compose exec -T db pg_dump '*) cat "$state/db.dump" ;;
 	# Verification reads the whole dump and writes the SQL nowhere
@@ -60,7 +66,9 @@ case "$*" in
 			PGDMP*) ;;
 			*) echo 'pg_restore: error: input file does not appear to be a valid archive' >&2; exit 1 ;;
 		esac ;;
-	'compose exec -T db pg_restore -U '*) cat > "$state/db.dump" ;;
+	'compose exec -T db pg_restore -U brandywine -d brandywine_restore '*)
+		[ ! -f "$state/fail-load" ] || { echo 'pg_restore: error: could not execute query' >&2; exit 1; }
+		cat > "$state/restore.dump" ;;
 	'compose exec -T app tar -czf - -C /uploads .') tar_gz uploads ;;
 	'compose exec -T app tar -czf - -C /runtime-plugins .') tar_gz plugins ;;
 	'compose run '*'-C /uploads') [ ! -f "$state/fail-uploads" ] || exit 1; replace_dir uploads ;;
@@ -74,7 +82,7 @@ chmod +x "$WORK/fake-docker"
 # Three minimal PATHs, built once and shared by all cases (they are only read):
 # $WORK/bin-sha256sum, $WORK/bin-shasum and $WORK/bin-none (no hash tool).
 mkdir "$WORK/bin-none"
-for _t in awk cat date dd dirname find grep gzip head mkdir rm sed sort tail tar tr wc; do
+for _t in awk cat date dd dirname find grep gzip head mkdir mv rm sed sort tail tar tr wc; do
 	_p=$(command -v "$_t" 2>/dev/null || true)
 	case "$_p" in /*) ln -s "$_p" "$WORK/bin-none/$_t" ;; esac
 done
@@ -131,6 +139,7 @@ new_case() {
 	cli backup "$BACKUP" > "$CASE_DIR/backup.out" 2>&1 < /dev/null || {
 		echo "Setup of $1 failed: ./brandywine backup" >&2; cat "$CASE_DIR/backup.out" >&2; exit 1
 	}
+	grep -q -x 'worker_image=sha256:fake-worker-image' "$BACKUP/manifest.txt" || { echo "Setup of $1 failed: no worker_image in the manifest" >&2; exit 1; }
 	printf 'PGDMP live database\n' > "$STATE/db.dump"
 	rm -rf "$STATE/uploads/brand" "$STATE/plugins/hello"
 	printf 'live upload\n' > "$STATE/uploads/live.txt"
@@ -394,6 +403,19 @@ resumes_automatic_backups_after_rejected_restore() {
 	backup_service_running || bad 'automatic backups were not started again after a rejected restore'
 }
 
+keeps_running_when_the_database_cannot_be_loaded() {
+	new_case "$CURRENT"
+	: > "$STATE/backup-running"
+	: > "$STATE/fail-load"
+	run_restore
+	[ "$STATUS" -ne 0 ] || bad 'restore succeeded although the database could not be loaded'
+	out_has 'Nothing was changed' || bad 'output lacks: Nothing was changed'
+	live_data_intact || bad 'live database, uploads or plugins were changed'
+	log_lacks '^compose (stop app|run)|DROP DATABASE' || bad 'the app was stopped or its data replaced'
+	[ ! -e "$STATE/restore.dump" ] || bad 'the half-loaded database was left behind'
+	backup_service_running || bad 'automatic backups were not started again'
+}
+
 keeps_automatic_backups_paused_after_failed_restore() {
 	new_case "$CURRENT"
 	: > "$STATE/backup-running"
@@ -435,6 +457,7 @@ run_test restores_legacy_backup_with_warnings
 run_test rejects_legacy_backup_with_damaged_archive
 run_test pauses_automatic_backups_and_resumes_after_restore
 run_test resumes_automatic_backups_after_rejected_restore
+run_test keeps_running_when_the_database_cannot_be_loaded
 run_test keeps_automatic_backups_paused_after_failed_restore
 run_test leaves_stopped_automatic_backups_alone
 

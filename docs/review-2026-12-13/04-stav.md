@@ -2,9 +2,9 @@
 
 14. prosince 2026 · [Audit](01-audit.md) · [Implementační plán](02-plan.md) · [Cílový stav](03-cil.md)
 
-**Shrnutí.** Release candidate a vydání 0.2.0–0.2.1 uzavřely v kódu většinu nálezů P0 a P1. Otevřené zůstávají dvě věci: úplná identita zálohy a průchod scénářů K1–K10 na běžící instalaci. Diagnostiku workeru doplnil #53. Před pilotem s reálnými daty chybí hlavně doložení, ne další funkce.
+**Shrnutí.** Nálezy P0 a P1 jsou uzavřené v kódu a scénáře K1–K8 a K10 jsou z větší části doložené na běžící instalaci (25. prosince 2026). Přejímka přitom odhalila tři chyby, které jsou opravené. Před pilotem zbývá hlavně K9 se skutečnými čtenáři.
 
-Stav vychází z kontroly zdrojů na main 597aa9c (po vydání v0.2.1 a sloučení #50) a z CI. Ta na každém PR spouští kontrolu typů, lint, jednotkové a databázové testy, sestavení, e2e scénáře Playwright a zkoušku integrity zálohy a obnovy. Živý průchod rozhraním ani měření výkonu neproběhly. „Vyřešeno“ proto znamená vyřešeno v kódu a pokryto testy tam, kde je to uvedeno.
+Stav vychází z kontroly zdrojů na main 597aa9c (po vydání v0.2.1 a sloučení #50) a z CI. Ta na každém PR spouští kontrolu typů, lint, jednotkové a databázové testy, sestavení, e2e scénáře Playwright a zkoušku integrity zálohy a obnovy. Živý průchod a měření proběhly 25. prosince 2026, viz Přejímací scénáře. „Vyřešeno“ proto znamená vyřešeno v kódu a pokryto testy tam, kde je to uvedeno.
 
 ## Nálezy auditu
 
@@ -16,32 +16,55 @@ Stav vychází z kontroly zdrojů na main 597aa9c (po vydání v0.2.1 a sloučen
 | A04 · P1 · Souběžná editace | Vyřešeno | Blok má `version` (migrace 0035), zastaralá změna dostane 409. Test `conflicts.db.test.ts`. | Ověřit K5 ve dvou záložkách. |
 | A05 · P1 · Publikace | Vyřešeno | Neměnná vydání v samostatném schématu (migrace 0036): náhled konceptu, kontrola před publikací, historie, návrat. Testy `releases-*`. | Projít K7 včetně návratu. |
 | A06 · P1 · Barvy a export | Vyřešeno | Pořadí barev i stylů se ukládá v jedné transakci (`colors/reorder`, `styles/reorder`). Klíče tokenů jsou jedinečné (`planKeys` v `color-tokens.ts`). CMYK nese svůj původ (`labelledCmyk`). Test `color-tokens.test.ts`. | Ověřit K6. |
-| A07 · P1 · Výkon | Z větší části | Manuál načítá jen soubory, které vybírá viditelný blok (`loadBlockAssets`). `get_colors` čte jen barvy. Vyhledávání sestaví Markdown jednou na stránku. | Měření K10 neproběhlo. |
+| A07 · P1 · Výkon | Vyřešeno | Manuál načítá jen soubory, které vybírá viditelný blok (`loadBlockAssets`). `get_colors` čte jen barvy. Vyhledávání sestaví Markdown jednou na stránku. | Měření K10 je níže. |
 | A08 · P1 · AI a integrace | Vyřešeno | `llms.txt` uvádí všech šest nástrojů. Zkrácené seznamy říkají, kde pokračovat. `get_page` při více shodách vrátí kandidáty. | Otestovat deaktivovaný plugin a nedostupný webhook (K8). |
-| A09 · P0 · Záloha a obnova | Z větší části | `verify_backup` kontroluje SHA256SUMS před zásahem do dat. Instalace a aktualizace fixují `BRANDYWINE_VERSION` místo `latest`. CI zkouší integritu zálohy a obnovy. | Manifest zálohy uvádí obraz aplikace a počet migrací, ale ne obraz workeru (`brandywine`, ř. 561–565). Neověřena konzistence zálohy při souběžném uploadu ani upgrade z předchozího vydání (K4). |
-| A10 · P0 · Testy a vydávání | Z větší části | CI spouští e2e (`manual.test.ts`, `responsive.test.ts`), zkoušku zálohy a obnovy a vydání publikuje obrazy i Release z tagu. | Chybí e2e průchod mezi službami: nahrání souboru přes aplikaci, náhled z workeru, stažení. Proto zůstává otevřený i #18 (bullmq 6). |
+| A09 · P0 · Záloha a obnova | Vyřešeno | `verify_backup` kontroluje SHA256SUMS před zásahem do dat. Instalace a aktualizace fixují `BRANDYWINE_VERSION` místo `latest`. CI zkouší integritu zálohy a obnovy. | Manifest uvádí i verzi a obraz workeru. Záloha při nahrávání, obnova a upgrade jsou ověřené (K4). Zbývá zkouška obnovy na jiném serveru. |
+| A10 · P0 · Testy a vydávání | Vyřešeno | CI spouští e2e (`manual.test.ts`, `responsive.test.ts`), zkoušku zálohy a obnovy a vydání publikuje obrazy i Release z tagu. | Průchod mezi službami pokrývá `tests/stack`. Navazuje bullmq 6 (#18). |
 | A11 · P2 · Údržba | Otevřeno | Stránky typografie (2 165 řádků), knihovny (2 238), barev (1 711) a značky (1 274) jsou dál velké. | Bez naléhavosti; rozdělovat při opravách. |
 
 ## Přejímací scénáře
 
-Žádný scénář K1–K10 zatím nebyl doložen průchodem na běžící instalaci. Tabulka říká, co z nich už hlídají automatické testy.
+Doplněno 25. prosince 2026. Scénáře běží automaticky nad skutečnou instalací (aplikace, worker, PostgreSQL, Redis a Caddy v kontejnerech, zálohy přes `./brandywine`): `node tests/stack/run.mjs --build`. CI je spouští na každém PR.
 
-| ID | Automaticky pokryto | Ručně ověřit |
+| ID | Doloženo na běžící instalaci | Zůstává otevřené |
 |---|---|---|
-| K1 | Transakce průvodce, opakování bez duplicit | Přerušení během tvorby vzoru, prázdný start |
-| K2 | Rozhodování o přístupu pro režimy a role, tokeny | Celá matice stránka / náhled / originál / exporty / MCP, odvolání odkazu |
-| K3 | Fronta a obnova ztracených úloh | Přerušit frontu, worker a zápis výsledku s PNG, SVG, PDF a videem |
-| K4 | Integrita zálohy a obnovy v CI | Záloha při uploadu, obnova do prázdné instance, upgrade 0.2.0 → 0.2.1 |
-| K5 | Konflikt verzí bloku, transakční řazení | Dvě záložky v prohlížeči |
-| K6 | Jedinečné klíče tokenů, původ CMYK | Přejmenování palety se stávající integrací |
-| K7 | Kontroly a rozsah vydání | Vydat A, změnit, vydat B, vrátit A; porovnat HTML, soubory, Markdown, JSON, MCP |
-| K8 | Zkrácení seznamů, kandidáti `get_page` | Deaktivovaný plugin, nedostupný webhook |
-| K9 | Responzivní e2e | Test s pěti čtenáři na telefonu |
-| K10 | — | Měření na 100 stranách, 10 000 souborech |
+| K1 | Souběžné i opakované dokončení průvodce vytvoří jednu sadu vzorových dat | Přerušení během tvorby vzoru (kryje jen databázový test) |
+| K2 | Matice 4 role × 7 výstupů ve všech režimech, odvolání odkazu, změna vydání nevrátí stará pravidla | — |
+| K3 | PNG, SVG, PDF a video od nahrání po stažení; zastavený worker i Redis bez ztráty a duplicit | Přerušení přesně při zápisu výsledku |
+| K4 | Záloha při nahrávání, poškozený archiv odmítnut beze změny, obnova na stav zálohy, upgrade 0.2.1 → aktuální verze a obnova zálohy z 0.2.1 | Obnova na jiný server |
+| K5 | Druhá záložka dostane konflikt s uloženou verzí | Přerušené řazení (kryje databázový test) |
+| K6 | Kolidující názvy zůstanou jako dvě hodnoty | Přejmenování palety s existující integrací |
+| K7 | Vydání A, B a návrat k A: stránka, Markdown, tokeny, MCP i soubory se mění společně | — |
+| K8 | Nejednoznačný název vrátí kandidáty, nedostupný webhook nezdrží editora a chyba se zapíše | Deaktivovaný plugin (kryje jednotkový test) |
+| K9 | Kontrola 18 obrazovek na šířkách 1440 a 390 px: bez přetékání, chyb a nepojmenovaných polí po opravě | Test s pěti čtenáři |
+| K10 | Měření níže | Srovnání na cílovém serveru |
+
+### Co přejímka odhalila
+
+- **Obnova zálohy selhala v půlce**, pokud po záloze vzniklo další vydání nebo byla záloha ze starší verze. Aplikace zůstala zastavená. Opraveno: záloha se načte do vedlejší databáze a prohodí se až po úspěchu.
+- **Nahrání souboru bez Redisu čekalo bez konce.** Opraveno: nahrání skončí nejvýš po dvou sekundách čekání na frontu, náhled se doplní později.
+- **Knihovna pracovala jen s 200 nejnovějšími soubory**, výběr souboru se 100. Opraveno: filtruje a hledá databáze.
+
+### K10: měření
+
+100 stran, 1 000 bloků, 10 000 souborů, 30 opakování po zahřátí, vývojářský Mac s Docker Desktop. Hodnoty před úpravami nejsou k dispozici, jde o výchozí měření.
+
+| Požadavek | Medián | p95 | Velikost |
+|---|---:|---:|---:|
+| Stránka s galerií 20 souborů | 10 ms | 14 ms | 71 KB |
+| Textová stránka | 9 ms | 29 ms | 60 KB |
+| MCP `get_colors` | 3 ms | 5 ms | 0,1 KB |
+| MCP `get_page` | 33 ms | 43 ms | 5 KB |
+| MCP hledání | 38 ms | 43 ms | 2 KB |
+| Celý manuál jako Markdown | 42 ms | 47 ms | 582 KB |
+| Hledání ve výběru souboru | 10 ms | 11 ms | 17 KB |
+| Knihovna v administraci | 19 ms | 23 ms | 568 KB |
+
+Odpověď `get_colors` se s velikostí knihovny nemění a stránka s galerií přenáší jen svých 20 souborů.
 
 ## Doporučené pořadí
 
 1. ~~**Diagnostika workeru**~~ (A03, balík 05): hotovo v #53.
-2. **Obraz workeru v manifestu zálohy** (A09): jeden řádek v `backup_cmd`.
-3. **E2E průchod nahrání → náhled → stažení v CI** (A10). Poté upgradovat bullmq 6 v aplikaci i workeru najednou.
-4. **Ruční průchod K1–K9** na testovací instanci se zápisem výsledků; K10 změřit zvlášť.
+2. ~~**Obraz workeru v manifestu zálohy**~~ (A09): hotovo, i u automatických záloh.
+3. ~~**E2E průchod nahrání → náhled → stažení v CI**~~ (A10): hotovo. Teď lze upgradovat bullmq 6 v aplikaci i workeru najednou.
+4. **Zbytek přejímky**: K9 s pěti čtenáři a otevřené části z tabulky.

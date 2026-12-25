@@ -65,6 +65,16 @@ npm test          # unit tests
 npm run build     # production build
 ```
 
+Changes to uploads, the worker, releases, access, migrations, backups or the
+`./brandywine` CLI also need the stack tests. They run the whole installation
+in throwaway containers (Docker and Node 22+; about two minutes plus the image
+build) and never touch an existing one:
+
+```bash
+node tests/stack/run.mjs --build                 # all suites
+node tests/stack/run.mjs --build acceptance      # or upgrade, performance
+```
+
 CI runs the same checks on every pull request. For UI changes also look at the
 result in light and dark mode and at phone width, and include a screenshot in
 the PR.
@@ -76,15 +86,31 @@ the PR.
 - One logical change per commit; rebase on `main` before opening the PR.
 - Fill in the pull request template. A maintainer reviews within a few days.
 
+## README screenshots
+
+The pictures in the README show the brand manual of
+[Glyfontix](https://github.com/yaneczech/Glyfontix). A script sets it up in a
+throwaway installation and takes them again (Docker, macOS with Xcode command
+line tools, `npm ci` in `worker/`):
+
+```bash
+node scripts/demo/seed.mjs ../Glyfontix --build --shots
+```
+
+Without `--shots` the installation keeps running, which is handy for trying a
+change on a real brand. `setup.webp` is taken by hand.
+
 ## Releasing
 
 For maintainers:
 
 1. Move the entries under **Unreleased** in `CHANGELOG.md` to a new
    `## [x.y.z] - YYYY-MM-DD` section and add its link at the bottom.
-2. Set `version` in `app/package.json` and `worker/package.json` (and their
+2. Set `PREVIOUS` in `tests/stack/upgrade.mjs` to the release before this one,
+   so updates from it stay tested.
+3. Set `version` in `app/package.json` and `worker/package.json` (and their
    lock files) to `x.y.z`.
-3. Merge, then tag the merge commit `vx.y.z` and push the tag.
+4. Merge, then tag the merge commit `vx.y.z` and push the tag.
 
 The Release images workflow publishes the app and worker images
 (`x.y.z`, `x.y`, `latest`) and then the GitHub Release with that changelog

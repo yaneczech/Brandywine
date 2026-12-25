@@ -14,7 +14,25 @@ import { env } from '$env/dynamic/private';
 import { db } from '$db';
 import { assetJobs, type AssetJobStatus } from '$db/schema';
 
-const connection = { url: env.REDIS_URL ?? 'redis://127.0.0.1:6379' };
+// Requests wait for these commands, and the database already holds the work:
+// fail at once while Redis is down instead of queueing until it returns
+const connection = { url: env.REDIS_URL ?? 'redis://127.0.0.1:6379', enableOfflineQueue: false, maxRetriesPerRequest: 1 };
+
+/** BullMQ also waits for the first connection without a limit; stop there too. */
+const ENQUEUE_TIMEOUT_MS = 2_000;
+
+async function withinTimeout<T>(work: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error(`Redis did not answer within ${ENQUEUE_TIMEOUT_MS} ms`)), ENQUEUE_TIMEOUT_MS);
+	});
+	try {
+		// A late success is harmless: job ids are deterministic
+		return await Promise.race([work, timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 const queues = new Map<string, Queue>();
 
@@ -22,6 +40,8 @@ function getQueue(name: string): Queue {
 	const existing = queues.get(name);
 	if (existing) return existing;
 	const queue = new Queue(name, { connection });
+	// Reported by the enqueue that fails; ioredis keeps reconnecting on its own
+	queue.on('error', () => {});
 	queues.set(name, queue);
 	return queue;
 }
@@ -120,20 +140,21 @@ export async function recordMediaJobs(
  */
 export async function dispatchMediaJobs(rows: MediaJobRow[], mime: string): Promise<string[]> {
 	const dispatched: string[] = [];
-	for (const row of rows) {
-		if (row.status !== 'pending' || !isMediaKind(row.kind)) continue;
+	// At the same time, so several outputs wait for an outage only once
+	await Promise.all(rows.map(async (row) => {
+		if (row.status !== 'pending' || !isMediaKind(row.kind)) return;
 		const spec = mediaJobSpec(row.kind, row, mime);
 		try {
-			await getQueue(spec.queue).add(
+			await withinTimeout(getQueue(spec.queue).add(
 				spec.name,
 				{ ...spec.data, mediaJobId: row.id, generation: row.generation },
 				{ ...MEDIA_JOB_OPTIONS, jobId: bullJobId(row.id, row.generation) },
-			);
+			));
 			dispatched.push(row.id);
 		} catch (e) {
 			console.error(`[media] could not enqueue ${row.kind} for ${row.assetId}; the worker will retry:`, (e as Error).message);
 		}
-	}
+	}));
 	if (dispatched.length) {
 		await db.update(assetJobs)
 			.set({ enqueuedAt: new Date() })

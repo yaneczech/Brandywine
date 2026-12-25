@@ -1,7 +1,8 @@
 import type { PageServerLoad } from './$types';
 import { db } from '$db';
 import { assets, assetJobs, folders, type AssetJobStatus } from '$db/schema';
-import { desc, count, eq, asc, inArray, min, sql } from 'drizzle-orm';
+import { and, count, eq, asc, inArray, min, sql } from 'drizzle-orm';
+import { assetConditions, assetOrder, assetTypeSql, assetWhere, parseAssetFilters } from '$server/asset-library';
 
 export type AssetJobView = {
 	kind: string;
@@ -60,21 +61,16 @@ function buildTree(rows: FolderWithCount[]): FolderWithCount[] {
 	return roots;
 }
 
-// Collect all unique tags with counts from all assets
-function collectTags(assetRows: { tags: string[] | null }[]): { tag: string; count: number }[] {
-	const map = new Map<string, number>();
-	for (const a of assetRows) {
-		for (const t of a.tags ?? []) {
-			map.set(t, (map.get(t) ?? 0) + 1);
-		}
-	}
-	return [...map.entries()]
-		.map(([tag, count]) => ({ tag, count }))
-		.sort((a, b) => b.count - a.count);
-}
+/** Files added by each "Load more". */
+const PAGE_SIZE = 200;
+const MAX_SHOWN = 5000;
 
-export const load: PageServerLoad = async () => {
-	const [assetRows, folderRows, [{ total }]] = await Promise.all([
+export const load: PageServerLoad = async ({ url }) => {
+	const filters = parseAssetFilters(url.searchParams);
+	const shown = Math.min(MAX_SHOWN, Math.max(PAGE_SIZE, Math.trunc(Number(url.searchParams.get('show'))) || 0));
+	const inView = assetConditions(filters);
+
+	const [assetRows, folderRows, typeRows, tagRows, [{ total }]] = await Promise.all([
 		db.select({
 			id:             assets.id,
 			filename:       assets.filename,
@@ -89,7 +85,7 @@ export const load: PageServerLoad = async () => {
 			hash:           assets.hash,
 			createdAt:      assets.createdAt,
 			updatedAt:      assets.updatedAt,
-		}).from(assets).orderBy(desc(assets.createdAt)).limit(200),
+		}).from(assets).where(assetWhere(filters)).orderBy(...assetOrder(filters.sort)).limit(shown),
 		db.select({
 			id:          folders.id,
 			parentId:    folders.parentId,
@@ -105,8 +101,21 @@ export const load: PageServerLoad = async () => {
 		.leftJoin(assets, eq(assets.folderId, folders.id))
 		.groupBy(folders.id)
 		.orderBy(asc(folders.sortOrder), asc(folders.path)),
+		db.select({ type: assetTypeSql, n: count() }).from(assets)
+			.where(inView.length ? and(...inView) : undefined)
+			.groupBy(sql`1`),
+		db.execute<{ tag: string; count: number }>(sql`
+			SELECT t.tag, count(*)::int AS count
+			FROM ${assets}, jsonb_array_elements_text(${assets.tags}) AS t(tag)
+			GROUP BY t.tag ORDER BY count DESC, t.tag`),
 		db.select({ total: count() }).from(assets),
 	]);
+
+	const typeCounts: Record<string, number> = { all: 0 };
+	for (const { type, n } of typeRows) {
+		typeCounts[type] = Number(n);
+		typeCounts.all += Number(n);
+	}
 
 	const ids = assetRows.map((a) => a.id);
 	const [jobRows, summaryRows] = await Promise.all([
@@ -142,7 +151,12 @@ export const load: PageServerLoad = async () => {
 		mediaQueue: summarizeMediaJobs(summaryRows),
 		folderTree: buildTree(folderRows as FolderWithCount[]),
 		folderList: folderRows as FolderWithCount[],
-		tags: collectTags(assetRows as { tags: string[] | null }[]),
+		tags: [...tagRows].map(({ tag, count }) => ({ tag, count: Number(count) })),
+		filters,
+		typeCounts,
+		/** Files matching the filters; `assets` holds the first `shown` of them. */
+		matched: typeCounts[filters.type] ?? 0,
+		pageSize: PAGE_SIZE,
 		total,
 	};
 };

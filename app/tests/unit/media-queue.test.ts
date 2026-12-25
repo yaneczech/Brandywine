@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
 	failAdd: false,
+	hangAdd: false,
 	added: [] as { queue: string; name: string; data: Record<string, unknown>; opts: Record<string, unknown> }[],
 	marked: 0,
 }));
@@ -15,7 +16,9 @@ vi.mock('$env/dynamic/private', () => ({ env: {} }));
 vi.mock('bullmq', () => ({
 	Queue: class {
 		constructor(public name: string) {}
+		on() { return this; }
 		async add(name: string, data: Record<string, unknown>, opts: Record<string, unknown>) {
+			if (state.hangAdd) await new Promise(() => {});
 			if (state.failAdd) throw new Error('connect ECONNREFUSED 127.0.0.1:6379');
 			// BullMQ ignores an add whose jobId already exists
 			if (!state.added.some((a) => a.queue === this.name && a.opts.jobId === opts.jobId)) {
@@ -48,6 +51,7 @@ const row = (over: Partial<Row> = {}): Row => ({
 
 beforeEach(() => {
 	state.failAdd = false;
+	state.hangAdd = false;
 	state.added.length = 0;
 	state.marked = 0;
 });
@@ -135,5 +139,20 @@ describe('dispatchMediaJobs', () => {
 		await expect(dispatchMediaJobs([row()], 'image/png')).resolves.toEqual([]);
 		expect(state.marked).toBe(0); // enqueuedAt stays empty
 		err.mockRestore();
+	});
+
+	it('Redis unreachable from the start: gives up after two seconds for all outputs together', async () => {
+		vi.useFakeTimers();
+		state.hangAdd = true;
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const done = dispatchMediaJobs([row(), row({ id: 'j2', kind: 'svg-process' })], 'image/svg+xml');
+			await vi.advanceTimersByTimeAsync(2_000);
+			await expect(done).resolves.toEqual([]);
+			expect(state.marked).toBe(0);
+		} finally {
+			vi.useRealTimers();
+			err.mockRestore();
+		}
 	});
 });

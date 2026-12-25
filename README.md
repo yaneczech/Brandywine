@@ -33,7 +33,11 @@
 </p>
 
 <p align="center">
-  <img src="./docs/assets/screenshots/manual-landing.webp" alt="The landing page of a brand manual made with Brandywine, with chapter cards for logo, colours and voice and tone" width="900" />
+  <img src="./docs/assets/screenshots/manual-landing.webp" alt="The landing page of the Glyfontix brand manual made with Brandywine, with chapter cards for logo, colours, typography, voice and tone, product images and downloads" width="900" />
+</p>
+
+<p align="center">
+  <sub>The pictures show the brand manual of <a href="https://github.com/yaneczech/Glyfontix">Glyfontix</a>, a free font manager for macOS.</sub>
 </p>
 
 ---
@@ -88,6 +92,10 @@ yourself:
 
 ### Typography with the details
 
+<p align="center">
+  <img src="./docs/assets/screenshots/manual-typography.webp" alt="Typography page with a large specimen of the brand's heading typeface" width="900" />
+</p>
+
 - Font families with uploaded files, weights, glyph browser and OpenType
   feature previews
 - Text styles for light and dark backgrounds, with allowed text colours and
@@ -116,6 +124,10 @@ yourself:
 - Searchable help in Czech and English, linked from the editor
 
 ### Assets in order
+
+<p align="center">
+  <img src="./docs/assets/screenshots/admin-assets.webp" alt="Asset library with folders, tags, type filters and previews of fonts and icons" width="900" />
+</p>
 
 - Upload, preview, search, tag, rename, move and download files in nested
   folders

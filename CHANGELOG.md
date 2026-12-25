@@ -8,6 +8,14 @@ releases may include breaking changes, listed under **Changed**.
 
 ### Added
 
+- "Load more" in the asset library and the file picker, and search that also
+  finds formats such as JPG or MOV
+- Backup manifests record the Brandywine version and the worker image next to
+  the app image
+- The README shows the brand manual of Glyfontix; `scripts/demo` sets it up
+  and takes the screenshots
+- Stack tests (`tests/stack`): the acceptance scenarios, an update from the
+  previous release and response times with 10,000 files, on a real installation
 - Activity log for administrators (Admin → Activity): every change through
   the admin or an AI token with the person, time and field-by-field before
   and after values, plus sign-ins and failed attempts, password resets,
@@ -38,6 +46,31 @@ releases may include breaking changes, listed under **Changed**.
 - New installations start with the raspberry wine brand colour (`#92234A`)
   instead of the earlier brown; existing brands keep their colour
   (migration 0037)
+- `./brandywine restore` loads the backup into a second database and swaps the
+  two only when that succeeded; until then Brandywine keeps running
+
+### Fixed
+
+- Restoring a backup failed half-way, leaving Brandywine stopped, when a
+  release had been published after the backup or the backup came from an older
+  version
+- Uploading a file waited without end while Redis was unavailable; the upload
+  now finishes and its preview follows when Redis is back
+- The asset library only showed, searched and filtered the 200 newest files,
+  and the file picker the 100 newest
+- "Other" in the file picker listed all files
+- Readers did not get the brand's uploaded fonts (403) and saw the manual in
+  the default typeface; fonts the manual uses are now served, others stay
+  private
+- Uploaded fonts now show in the Typography and Font usage blocks, variable
+  fonts with all their weights, and without the interface font's stylistic
+  sets, which switched some fonts to small capitals
+- The first colour palette could not be created while there was none
+- SVG logos without a width and height were missing from the clear-space block
+  and cut the brand name in the header short
+- The arrow of dropdowns no longer sits on the edge of the field
+- Colour and corner radius fields in Brand Settings have names for screen
+  readers
 
 ## [0.2.1] - 2026-12-14
 

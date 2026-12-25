@@ -55,32 +55,49 @@
 	let typeFilter = $state<TypeKey>(mimeFilter === 'all' ? 'all' : 'image');
 	let fileInputEl = $state<HTMLInputElement | null>(null);
 
+	const PAGE_SIZE = 60;
+	let total = $state(0);
+	let loadingMore = $state(false);
+	/** Counted, not derived from the list: a file uploaded meanwhile shifts the pages and one repeats. */
+	let lastPage = $state(0);
+	const remaining = $derived(total - lastPage * PAGE_SIZE);
+	/** Only the answer to the newest request may change the list. */
+	let request = 0;
+
+	// The server searches the whole library, not only the files loaded so far
 	$effect(() => {
+		const query = search.trim();
 		void typeFilter;
-		if (open) loadAssets();
+		if (!open) return;
+		const timer = setTimeout(() => loadAssets(1), query ? 250 : 0);
+		return () => clearTimeout(timer);
 	});
 
-	async function loadAssets() {
-		loading = true;
+	async function loadAssets(page: number) {
+		const current = ++request;
+		if (page === 1) loading = true;
+		else loadingMore = true;
 		try {
-			const query = typeFilter === 'all' ? 'limit=200' : `limit=200&type=${encodeURIComponent(typeFilter)}`;
-			const res = await fetch(`/api/assets?${query}`);
-			if (res.ok) assets = (await res.json()).data ?? [];
+			const params = new URLSearchParams([
+				['limit', String(PAGE_SIZE)], ['page', String(page)],
+				...(search.trim() ? [['q', search.trim()]] : []),
+				...(typeFilter !== 'all' ? [['type', typeFilter]] : []),
+			]);
+			const res = await fetch(`/api/assets?${params}`);
+			if (!res.ok || current !== request) return;
+			const body = await res.json();
+			const known = new Set(page === 1 ? [] : assets.map((a) => a.id));
+			assets = [...(page === 1 ? [] : assets), ...(body.data as Asset[]).filter((a) => !known.has(a.id))];
+			total = body.total;
+			lastPage = page;
 		} finally {
-			loading = false;
+			if (current === request) loading = loadingMore = false;
 		}
 	}
 
 	function assetUrl(a: Asset): string {
 		return `/uploads/${a.storagePath.replace(/\\/g, '/')}`;
 	}
-
-
-	const filtered = $derived(assets.filter((a) => {
-		if (!search) return true;
-		const q = search.toLowerCase();
-		return a.filename.toLowerCase().includes(q) || (a.tags ?? []).some((t) => t.includes(q));
-	}));
 
 	const typeTabs = $derived<{ id: TypeKey; label: string }[]>([
 		{ id: 'all', label: m.common_all() },
@@ -130,11 +147,11 @@
 				<div class="asset-tile skeleton"><div class="tile-thumb ui-skeleton"></div><div class="ui-skeleton sk-line"></div></div>
 			{/each}
 		</div>
-	{:else if filtered.length === 0}
+	{:else if assets.length === 0}
 		<EmptyState compact icon={search ? IconSearch : IconPhoto} title={m.picker_empty()} />
 	{:else}
 		<div class="picker-grid">
-			{#each filtered as asset (asset.id)}
+			{#each assets as asset (asset.id)}
 				<button type="button" class="asset-tile" title={asset.filename} onclick={() => onPick(assetUrl(asset), asset)}>
 					<div class="tile-thumb">
 						<AssetThumb mime={asset.mime} thumbnailPath={asset.thumbnailPath} assetId={asset.id} filename={asset.filename} />
@@ -143,11 +160,18 @@
 				</button>
 			{/each}
 		</div>
+		{#if remaining > 0}
+			<div class="picker-more">
+				<button type="button" class="btn btn-secondary" disabled={loadingMore} aria-busy={loadingMore} onclick={() => loadAssets(lastPage + 1)}>
+					{m.assets_load_more({ count: String(Math.min(PAGE_SIZE, remaining)) })}
+				</button>
+			</div>
+		{/if}
 	{/if}
 
 	{#snippet footer()}
 		<span class="picker-count ui-modal-foot-start">
-			{filtered.length === 1 ? m.picker_count_one() : m.picker_count({ count: String(filtered.length) })}
+			{total === 1 ? m.picker_count_one() : m.picker_count({ count: String(total) })}
 		</span>
 		<label class="btn btn-secondary" class:disabled={uploading}>
 			<input bind:this={fileInputEl} type="file" accept={mimeFilter === 'image' ? 'image/*,.svg' : undefined} onchange={handleUpload} hidden />
@@ -222,6 +246,7 @@
 		font-size: var(--text-xs);
 		color: var(--color-text-secondary);
 	}
+	.picker-more { display: flex; justify-content: center; padding-top: var(--space-5); }
 	.skeleton .tile-thumb { box-shadow: none; }
 	.sk-line { height: 10px; width: 70%; }
 	.picker-count { font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }

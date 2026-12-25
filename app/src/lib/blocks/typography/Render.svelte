@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
 	import { configList, configString } from '../_shared/config';
+	import BrandFontFaces from '../_shared/BrandFontFaces.svelte';
 	import FontSpecimen from '$lib/components/manual/FontSpecimen.svelte';
 	import { useManualStrings } from '$lib/manual/ui-strings';
 
@@ -17,6 +18,8 @@
 	const pickedFontIds = $derived(list<string>('fontIds'));
 	const shownFonts = $derived(pickedFontIds.length ? data.fontRows.filter(f => pickedFontIds.includes(f.id)) : data.fontRows);
 </script>
+
+<BrandFontFaces fontRows={shownFonts} fontFileRows={data.fontFileRows} />
 
 {#if shownFonts.length}
 	<div class="typo-fonts">

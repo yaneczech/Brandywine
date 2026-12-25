@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types';
 import { json, error } from '@sveltejs/kit';
 import { db } from '$db';
 import { colorPalettes } from '$db/schema';
-import { asc } from 'drizzle-orm';
+import { asc, max } from 'drizzle-orm';
 import { createId } from '$lib/db/id';
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -17,13 +17,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const { name } = await request.json();
 	if (!name?.trim()) error(400, 'Name is required');
 
-	const [{ maxOrder }] = await db
-		.select({ maxOrder: db.$count(colorPalettes) })
+	const [last] = await db
+		.select({ order: max(colorPalettes.order) })
 		.from(colorPalettes);
 
 	const [palette] = await db
 		.insert(colorPalettes)
-		.values({ id: createId(), name: name.trim(), order: maxOrder })
+		.values({ id: createId(), name: name.trim(), order: (last?.order ?? -1) + 1 })
 		.returning();
 
 	return json(palette, { status: 201 });

@@ -65,12 +65,18 @@ tar_gz() { cd "$state/$1" && tar -cf - . | gzip -c; }
 case "$*" in
 	info|'compose version'*|'compose config --quiet'|'compose stop app worker'|'compose up -d app worker proxy'|'compose exec -T app wget '*) ;;
 	'compose ps --status running -q backup') ;;
-	'compose ps -q app') echo fake-app-container ;;
+	'compose ps -a -q app') echo fake-app-container ;;
+	'compose ps -a -q worker') echo fake-worker-container ;;
+	'inspect '*fake-worker-container) echo sha256:fake-worker-image ;;
 	'inspect '*) echo sha256:fake-app-image ;;
+	# Restore loads into a second database and then swaps the two
+	'compose exec -T db dropdb '*' brandywine_restore') rm -f "$state/restore.dump" ;;
+	'compose exec -T db createdb '*' brandywine_restore') : > "$state/restore.dump" ;;
+	'compose exec -T db psql '*'DROP DATABASE brandywine '*'RENAME TO brandywine') mv "$state/restore.dump" "$state/db.dump" ;;
 	'compose exec -T db psql '*) echo 7 ;;
 	'compose exec -T db pg_dump '*) cat "$state/db.dump" ;;
 	'compose exec -T db pg_restore --file=/dev/null') case "$(cat)" in PGDMP*) ;; *) exit 1 ;; esac ;;
-	'compose exec -T db pg_restore -U '*) cat > "$state/db.dump" ;;
+	'compose exec -T db pg_restore -U brandywine -d brandywine_restore '*) cat > "$state/restore.dump" ;;
 	'compose exec -T app tar -czf - -C /uploads .') tar_gz uploads ;;
 	'compose exec -T app tar -czf - -C /runtime-plugins .') tar_gz plugins ;;
 	'compose run '*'-C /uploads') replace_dir uploads ;;
@@ -99,6 +105,7 @@ run_auto() {
 	env PATH="$WORK/pgbin:$PATH" FAKE_PG_STATE="$DATA" \
 		BACKUP_DIR="$BDIR" BACKUP_UPLOADS_DIR="$DATA/uploads" BACKUP_PLUGINS_DIR="$DATA/plugins" \
 		BACKUP_INTERVAL_HOURS="$INTERVAL" BACKUP_RETENTION_DAYS="$RETENTION" \
+		BRANDYWINE_VERSION=9.8.7 BRANDYWINE_APP_IMAGE=example/app:9.8.7 BRANDYWINE_WORKER_IMAGE=example/worker:9.8.7 \
 		sh "$SCRIPT" "$@" > "$CASE_DIR/last.out" 2>&1
 	STATUS=$?
 	set -e
@@ -181,6 +188,9 @@ first_run_creates_complete_private_snapshot() {
 	grep -q -x 'source=automatic' "$_snap/manifest.txt" || bad 'manifest lacks the source=automatic mark'
 	grep -q '^created_at=' "$_snap/manifest.txt" || bad 'manifest lacks created_at'
 	grep -q -x 'migration_count=7' "$_snap/manifest.txt" || bad 'manifest lacks migration_count'
+	for _line in brandywine_version=9.8.7 app_image=example/app:9.8.7 worker_image=example/worker:9.8.7; do
+		grep -q -x "$_line" "$_snap/manifest.txt" || bad "manifest lacks $_line"
+	done
 	sums_match "$_snap" || bad 'SHA256SUMS does not match the files'
 	[ "$(wc -l < "$_snap/SHA256SUMS" | tr -d ' ')" = 3 ] || bad 'SHA256SUMS does not list exactly the three archives'
 	tar -tzf "$_snap/uploads.tar.gz" | grep -q 'brand/logo.svg' || bad 'uploads.tar.gz lacks the uploads'

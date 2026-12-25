@@ -6,6 +6,21 @@
 	const { block }: BlockRenderProps = $props();
 	const strings = useManualStrings();
 	const t = $derived(strings());
+
+	// An SVG with only a viewBox has no size of its own and would collapse in the
+	// clear-space box, which takes its size from the logo
+	const HEIGHT = 96;
+	const sizes = $state<Record<string, string>>({});
+	function measure(img: HTMLImageElement) {
+		const read = () => {
+			if (!img.naturalWidth || !img.naturalHeight) return;
+			const height = /\.svg(\?|$)/i.test(img.src) ? HEIGHT : Math.min(HEIGHT, img.naturalHeight);
+			sizes[img.dataset.on ?? ''] = `width:${Math.round(height * img.naturalWidth / img.naturalHeight)}px;height:auto`;
+		};
+		read();
+		img.addEventListener('load', read);
+		return { destroy: () => img.removeEventListener('load', read) };
+	}
 </script>
 
 {#if block.config.logoUrl}
@@ -14,7 +29,7 @@
 			<div class="logo-stage">
 				<div class="logo-zone">
 					<span class="logo-zone-label">{t.clearZone}</span>
-					<img src={assetSrc(block.config.logoUrl)} alt="Logo" class="logo-preview-img" />
+					<img src={assetSrc(block.config.logoUrl)} alt="Logo" class="logo-preview-img" data-on="light" use:measure style={sizes.light} />
 				</div>
 			</div>
 			<div class="logo-stage logo-stage-dark">
@@ -25,6 +40,9 @@
 						alt="Logo"
 						class="logo-preview-img"
 						class:auto-invert={!block.config.logoDarkUrl}
+						data-on="dark"
+						use:measure
+						style={sizes.dark}
 					/>
 				</div>
 			</div>
