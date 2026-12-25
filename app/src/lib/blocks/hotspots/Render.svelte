@@ -14,9 +14,12 @@
 	const spots = $derived(list<{ x: number; y: number; title?: string; text?: string }>('points').filter((p) => Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))));
 </script>
 
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') activeHotspot = null; }} />
+
 {#if cfgStr('imageUrl')}
 	<figure class="hs-figure">
-		<div class="hs-stage">
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="hs-stage" onmouseleave={() => (activeHotspot = null)}>
 			<img src={assetSrc(cfgStr('imageUrl'))} alt={cfgStr('alt')} loading="lazy" decoding="async" />
 			{#each spots as spot, si (si)}
 				<button

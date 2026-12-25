@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import Menu from '$lib/components/ui/Menu.svelte';
 	import Tabs from '$lib/components/ui/Tabs.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
@@ -430,7 +431,7 @@
 
 	// ── Clipboard ──────────────────────────────────────────────────────────────
 	async function copy(text: string, key: string) {
-		await navigator.clipboard.writeText(text);
+		if (!(await copyToClipboard(text))) { toast.error(m.copy_failed()); return; }
 		copied = key;
 		setTimeout(() => (copied = null), 1500);
 	}

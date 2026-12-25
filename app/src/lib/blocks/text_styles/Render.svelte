@@ -3,7 +3,7 @@
 	import BrandFontFaces from '../_shared/BrandFontFaces.svelte';
 	import { useManualStrings } from '$lib/manual/ui-strings';
 
-	const { data }: BlockRenderProps = $props();
+	const { block, data }: BlockRenderProps = $props();
 	const strings = useManualStrings();
 	const t = $derived(strings());
 	// Never render negative tracking: <=0 or unset → normal, positive preserved.
@@ -12,6 +12,7 @@
 
 <BrandFontFaces fontRows={data.fontRows} fontFileRows={data.fontFileRows} />
 
+{#if block.config.description}<p class="block-text styles-description">{block.config.description}</p>{/if}
 {#if data.styleRows.length}
 	<div class="text-styles">
 		{#each data.styleRows as style (style.id)}
@@ -38,6 +39,7 @@
 {/if}
 
 <style>
+	.styles-description { max-width: 72ch; margin: 0 0 20px; white-space: pre-line; }
 	.text-styles { display: flex; flex-direction: column; }
 	.ts-row {
 		display: flex; align-items: baseline; gap: 16px;

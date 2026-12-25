@@ -29,7 +29,8 @@
 			more: 'Seznam stránek je zkrácený na 25.',
 			tables: { folders: 'Složky', assets: 'Soubory', asset_versions: 'Verze souborů', color_palettes: 'Palety', colors: 'Barvy', color_gradients: 'Gradienty', typography_fonts: 'Písma', typography_font_files: 'Soubory písem', typography_styles: 'Styly textu', manual_pages: 'Stránky manuálu', manual_blocks: 'Bloky', brand_settings: 'Vzhled a nastavení značky' } as Record<string, string>,
 			problems: 'Před vydáním',
-			ok: 'Bez problémů.',
+			ok: 'Vydání nic nebrání.',
+			fullCheck: 'Prázdné bloky a chybějící popisy ukáže kontrola manuálu',
 			error: 'Chyba', warning: 'Varování',
 			fix: 'Opravit',
 			issue: (i: ReleaseIssue) => i.code === 'unknown_block' ? `Blok „${i.blockType}“ na stránce „${i.pageTitle}“ nemá dostupnou definici.`
@@ -78,7 +79,8 @@
 			more: 'The page list is cut at 25.',
 			tables: { folders: 'Folders', assets: 'Files', asset_versions: 'File versions', color_palettes: 'Palettes', colors: 'Colors', color_gradients: 'Gradients', typography_fonts: 'Fonts', typography_font_files: 'Font files', typography_styles: 'Text styles', manual_pages: 'Manual pages', manual_blocks: 'Blocks', brand_settings: 'Brand appearance and settings' } as Record<string, string>,
 			problems: 'Before publishing',
-			ok: 'No problems found.',
+			ok: 'Nothing blocks this release.',
+			fullCheck: 'See empty blocks and missing descriptions in the manual check',
 			error: 'Error', warning: 'Warning',
 			fix: 'Fix',
 			issue: (i: ReleaseIssue) => i.code === 'unknown_block' ? `Block "${i.blockType}" on page "${i.pageTitle}" has no available definition.`
@@ -135,8 +137,8 @@
 			<p class="ap-sub">{t.sub}</p>
 		</div>
 		<div class="ap-actions">
-			<a class="btn" href="/admin/releases/view?mode=draft" data-sveltekit-reload>{t.preview}</a>
-			{#if data.current}<a class="btn" href="/admin/releases/view?mode=published" data-sveltekit-reload>{t.previewPublished}</a>{/if}
+			<a class="btn btn-secondary" href="/admin/releases/view?mode=draft" data-sveltekit-reload>{t.preview}</a>
+			{#if data.current}<a class="btn btn-secondary" href="/admin/releases/view?mode=published" data-sveltekit-reload>{t.previewPublished}</a>{/if}
 		</div>
 	</div>
 
@@ -198,6 +200,7 @@
 			<h2 id="problems-h" class="h">{t.problems}</h2>
 			{#if data.issues.length === 0}
 				<p>{t.ok}</p>
+				<p><a class="admin-help-link" href="/admin/manual/audit">{t.fullCheck}</a></p>
 			{:else}
 				<ul class="list">
 					{#each data.issues as issue, i (i)}
@@ -216,7 +219,7 @@
 			<form method="POST" action="?/publish" use:enhance={submit} class="box">
 				<input type="hidden" name="expected" value={expected} />
 				<label class="field">{t.noteLabel}
-					<textarea name="note" rows="2" maxlength="500"></textarea>
+					<textarea class="input" name="note" rows="2" maxlength="500"></textarea>
 				</label>
 				<label class="check"><input type="checkbox" required /> {t.confirm}</label>
 				<button class="btn btn-primary" type="submit" disabled={busy || errors.length > 0 || (data.current !== null && data.changes.total === 0)}>
@@ -245,7 +248,7 @@
 									<input type="hidden" name="expected" value={expected} />
 									<input type="hidden" name="target" value={r.id} />
 									<label class="check"><input type="checkbox" required /> {t.rollbackConfirm}</label>
-									<button class="btn" type="submit" disabled={busy}>{t.rollback}</button>
+									<button class="btn btn-secondary" type="submit" disabled={busy}>{t.rollback}</button>
 								</form>
 							{/if}
 						</li>
@@ -269,7 +272,6 @@
 	.bad-text { color: var(--color-danger, #b91c1c); }
 	.box { display: grid; gap: var(--space-3); max-width: 72ch; margin: 0 0 var(--space-8); }
 	.field { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
-	.field textarea { width: 100%; }
 	.check { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
 	.history { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--color-border); }
 	.history li { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }

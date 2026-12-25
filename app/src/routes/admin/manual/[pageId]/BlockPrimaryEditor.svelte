@@ -14,9 +14,12 @@
 
 	type Block = { id: string; type: string; config: Record<string, unknown>; anchor: string | null };
 
-	const { block, cfg, onUpdate, onSave, saving = false, brandColors = [], brandFonts = [], brandPalettes = [] }: Partial<BlockEditorBrand> & {
+	const { block, cfg, session, dirty = false, onUpdate, onSave, saving = false, brandColors = [], brandFonts = [], brandPalettes = [] }: Partial<BlockEditorBrand> & {
 		block: Block;
 		cfg: Record<string, unknown>;
+		/** Changes with every new draft; the editor then starts over from `cfg` */
+		session: number;
+		dirty?: boolean;
 		onUpdate: (newCfg: Record<string, unknown>) => void;
 		onSave: () => void;
 		saving?: boolean;
@@ -28,8 +31,8 @@
 
 <div class="primary-editor">
 	{#if definition?.Editor}
-		<!-- Remount per block so list editors start from that block's config -->
-		{#key block.id}
+		<!-- Remount per draft so list editors start from its config -->
+		{#key session}
 			<definition.Editor {block} {cfg} {onUpdate} {brandColors} {brandFonts} {brandPalettes} />
 		{/key}
 	{:else}
@@ -55,6 +58,7 @@
 		<button class="btn-save" onclick={onSave} disabled={saving}>
 			<IconCheck size={14} /> {saving ? m.common_saving() : m.common_save()}
 		</button>
+		{#if dirty && !saving}<span class="muted" role="status">{m.settings_unsaved()}</span>{/if}
 		<!-- New tab: the form above keeps its unsaved changes -->
 		<a class="help-link" href={helpHref(helpArticleForBlock(block.type))} target="_blank" rel="noopener">
 			<IconInfoCircle size={14} stroke={1.5} />

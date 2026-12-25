@@ -13,5 +13,5 @@ export default defineBlock({
 	audit(c, { str, empty }) {
 		if (!str(c.code)) empty();
 	},
-	toMarkdown: (c, { str }) => `\`\`\`${str(c.language)}\n${String(c.code ?? '')}\n\`\`\``,
+	toMarkdown: (c, { str }) => !str(c.code) ? '' : `\`\`\`${str(c.language)}\n${String(c.code ?? '')}\n\`\`\``,
 });

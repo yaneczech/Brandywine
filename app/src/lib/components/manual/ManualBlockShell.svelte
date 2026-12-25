@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import type { Snippet } from 'svelte';
 	import { IconCancel, IconExclamationCircle, IconLink, IconCheck } from '$lib/icons';
 	import { sanitizeRichHtml } from '$lib/utils/sanitize-rich-html';
@@ -11,7 +12,8 @@
 		if (!id) return;
 		const url = `${location.origin}${location.pathname}#${id}`;
 		history.replaceState(history.state, '', `#${id}`);
-		try { await navigator.clipboard.writeText(url); } catch { /* clipboard blocked — URL is still updated */ }
+		// The address bar already holds the link when the copy fails
+		if (!(await copyToClipboard(url))) return;
 		linkCopied = true;
 		setTimeout(() => (linkCopied = false), 1400);
 	}

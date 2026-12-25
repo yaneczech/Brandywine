@@ -1,4 +1,5 @@
 <script lang="ts">
+	import UnsavedGuard from '$lib/components/ui/UnsavedGuard.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
 	import type { PageData } from './$types';
 	import { invalidateAll } from '$app/navigation';
@@ -129,6 +130,8 @@
 		}
 	}
 </script>
+
+<UnsavedGuard dirty={isDirty} />
 
 <svelte:head><title>{m.settings_title()} · {s.systemName ?? 'Brandywine'}</title></svelte:head>
 

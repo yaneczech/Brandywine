@@ -11,6 +11,7 @@
 	} from '$lib/icons';
 	import Modal from '$lib/components/ui/Modal.svelte';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+	import UnsavedGuard from '$lib/components/ui/UnsavedGuard.svelte';
 	import EmptyState from '$lib/components/ui/EmptyState.svelte';
 	import { toast } from '$lib/ui/toast.svelte';
 	import { onMount, tick } from 'svelte';
@@ -103,15 +104,48 @@
 	let editingCfg    = $state<Record<string, unknown>>({});
 	let editingAnchor = $state('');
 
-	// .pre: the config must be in place before the block editors render, since
-	// they seed their local list state from it once per block.
-	$effect.pre(() => {
-		const b = editingBlock;
-		if (b) {
-			editingCfg    = { ...b.config };
-			editingAnchor = b.anchor ?? '';
-		}
-	});
+	// Block editors copy their lists from the config when they mount, so a new
+	// draft and the block it belongs to are always set together, and a new
+	// session number remounts them.
+	let editSession = $state(0);
+	function startDraft(cfg: Record<string, unknown>, anchor: string) {
+		editingCfg = { ...cfg };
+		editingAnchor = anchor;
+		editSession += 1;
+	}
+	function openBlock(id: string | null) {
+		const b = blocks.find((x) => x.id === id);
+		startDraft(b?.config ?? {}, b?.anchor ?? '');
+		editingBlockId = b?.id ?? null;
+	}
+
+	// ── Unsaved changes ───────────────────────────────────────────────────────
+	let guard = $state<UnsavedGuard | null>(null);
+	const blockDirty = $derived(!!editingBlock && (
+		JSON.stringify(editingCfg) !== JSON.stringify(editingBlock.config) || editingAnchor !== (editingBlock.anchor ?? '')
+	));
+	const settingsDirty = $derived(showPageSettings && (
+		pageTitle !== (page.title ?? '') || pageDescription !== (page.description ?? '') ||
+		pageFeatureImage !== (page.featureImage ?? '') || pageCardImage !== (page.cardImage ?? '') ||
+		(!!pageFeatureImage && pageHeroBgSize !== (page.heroBgSize ?? 'cover')) ||
+		pageBgColor !== (page.bgColor ?? '') || pageTextColor !== (page.textColor ?? '') ||
+		pageSubpagesPosition !== (page.subpagesPosition ?? 'end')
+	));
+	function resetPageSettings() {
+		pageTitle = page.title ?? '';
+		pageDescription = page.description ?? '';
+		pageFeatureImage = page.featureImage ?? '';
+		pageCardImage = page.cardImage ?? '';
+		pageHeroBgSize = page.heroBgSize ?? 'cover';
+		pageBgColor = page.bgColor ?? '';
+		pageTextColor = page.textColor ?? '';
+		pageSubpagesPosition = page.subpagesPosition ?? 'end';
+	}
+	/** Opens another block (or none); an unsaved draft is only dropped knowingly */
+	function requestBlock(id: string | null) {
+		if (blockDirty) guard?.run(() => openBlock(id));
+		else openBlock(id);
+	}
 
 	async function handleSave() {
 		if (!editingBlock) return;
@@ -166,14 +200,13 @@
 		const { blockId, current } = conflict;
 		setAside = { blockId, cfg: { ...editingCfg }, anchor: editingAnchor };
 		conflict = null;
-		// Replacing the block re-seeds editingCfg from the stored version
 		blocks = blocks.map(b => b.id === blockId ? current : b);
+		startDraft(current.config, current.anchor ?? '');
 	}
 
 	function restoreMine() {
 		if (!setAside) return;
-		editingCfg = setAside.cfg;
-		editingAnchor = setAside.anchor;
+		startDraft(setAside.cfg, setAside.anchor);
 		setAside = null;
 	}
 
@@ -183,7 +216,7 @@
 		const blockId = params.get('block');
 		if (params.get('settings')) showPageSettings = true;
 		if (blockId && blocks.some(b => b.id === blockId)) {
-			editingBlockId = blockId;
+			openBlock(blockId);
 			await tick();
 			document.querySelector('.block-row.active')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		}
@@ -273,7 +306,7 @@
 				blocks = [...blocks, block];
 			}
 			showPicker = false;
-			editingBlockId = block.id; // immediately open config
+			openBlock(block.id); // immediately open config
 		} catch (e: unknown) {
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
@@ -340,7 +373,7 @@
 			await apiFetch(`/api/manual/blocks/${id}`, { method: 'DELETE' });
 			blocks = blocks.filter(b => b.id !== id);
 			confirmDeleteId = null;
-			if (editingBlockId === id) editingBlockId = null;
+			if (editingBlockId === id) openBlock(null);
 		} catch (e: unknown) {
 			toast.error(e instanceof Error ? e.message : String(e));
 		} finally {
@@ -366,6 +399,7 @@
 				}),
 			});
 			page = updated;
+			resetPageSettings();
 			showPageSettings = false;
 		} catch (e: unknown) {
 			toast.error(e instanceof Error ? e.message : String(e));
@@ -380,6 +414,8 @@
 	async function saveBlockConfig(blockId: string, config: Record<string, unknown>, anchor?: string, baseVersion?: number) {
 		saving = true;
 		try {
+			const sentConfig = JSON.stringify(config);
+			const sentAnchor = editingAnchor;
 			const { __anchor, ...cleanConfig } = config;
 			const resolvedAnchor = anchor !== undefined ? anchor : (typeof __anchor === 'string' ? __anchor : undefined);
 			const version = baseVersion ?? (conflict?.blockId === blockId ? undefined : blocks.find(b => b.id === blockId)?.version);
@@ -399,6 +435,11 @@
 			if (conflict?.blockId === blockId) conflict = null;
 			setAside = null;
 			blocks = blocks.map(b => b.id === blockId ? updated : b);
+			// Take over the stored form, unless someone kept typing meanwhile
+			if (editingBlockId === blockId && JSON.stringify(editingCfg) === sentConfig) {
+				editingCfg = { ...updated.config };
+				if (editingAnchor === sentAnchor) editingAnchor = updated.anchor ?? '';
+			}
 		} catch (e: unknown) {
 			if (isConflict(e)) {
 				conflict = { blockId, current: e.body.current };
@@ -411,6 +452,10 @@
 		}
 	}
 </script>
+
+<svelte:head><title>{page.title} · {m.admin_manual()} · Brandywine</title></svelte:head>
+
+<UnsavedGuard bind:this={guard} dirty={blockDirty || settingsDirty} />
 
 <div class="layout" class:panel-open={!!editingBlockId}>
 	<!-- Main column -->
@@ -488,7 +533,7 @@
 						</div>
 						{#if pageFeatureImage}
 							<div class="bg-size-row" role="radiogroup" aria-label={m.editor_hero_image()}>
-								{#each [['cover','Cover'], ['contain','Contain'], ['tile','Tile']] as [val, label] (val)}
+								{#each [['cover', m.editor_fit_cover()], ['contain', m.be_contain()], ['tile', m.editor_fit_tile()]] as [val, label] (val)}
 									<label class="bg-size-opt" class:active={pageHeroBgSize === val}>
 										<input type="radio" name="heroBgSize" value={val} bind:group={pageHeroBgSize} />
 										{label}
@@ -578,7 +623,7 @@
 					</div>
 				</div>
 				<div class="settings-actions">
-					<button class="btn btn-secondary" onclick={() => showPageSettings = false}>{m.common_cancel()}</button>
+					<button class="btn btn-secondary" onclick={() => { showPageSettings = false; resetPageSettings(); }}>{m.common_cancel()}</button>
 					<button class="btn btn-primary" onclick={savePageSettings} disabled={saving}>
 						<IconCheck size={14} /> {saving ? m.common_saving() : m.common_save()}
 					</button>
@@ -608,11 +653,11 @@
 						<div class="block-row-header">
 							<div class="block-body" role="button" tabindex="0"
 								aria-expanded={editingBlockId === block.id}
-								onclick={() => editingBlockId = editingBlockId === block.id ? null : block.id}
+								onclick={() => requestBlock(editingBlockId === block.id ? null : block.id)}
 								onkeydown={e => {
 									if (e.key === 'Enter' || e.key === ' ') {
 										e.preventDefault();
-										editingBlockId = editingBlockId === block.id ? null : block.id;
+										requestBlock(editingBlockId === block.id ? null : block.id);
 									}
 								}}
 								>
@@ -630,9 +675,9 @@
 											<span class="block-anchor">#{block.anchor}</span>
 										{/if}
 										{#if blockConfigText(block, 'calloutType') === 'attention'}
-											<span class="callout-badge">attention</span>
+											<span class="callout-badge">{m.be_callout_info()}</span>
 										{:else if blockConfigText(block, 'calloutType') === 'alert'}
-											<span class="callout-badge alert">alert</span>
+											<span class="callout-badge alert">{m.be_callout_warning()}</span>
 										{/if}
 										{#if !block.enabled}
 											<span class="hidden-badge" title={m.audit_block_hidden()}>
@@ -682,6 +727,8 @@
 								<BlockPrimaryEditor
 									{block}
 									cfg={editingCfg}
+									session={editSession}
+									dirty={blockDirty}
 									onUpdate={(newCfg) => { editingCfg = newCfg; }}
 									onSave={handleSave}
 									{saving}
@@ -718,12 +765,13 @@
 					<span class="panel-title">{BLOCK_LABELS[editingBlock.type] ?? editingBlock.type}</span>
 					<span class="panel-subtitle">{m.block_ctx_title()}</span>
 				</div>
-				<button class="btn-ghost" onclick={() => editingBlockId = null} aria-label={m.common_close()}><IconX size={18} /></button>
+				<button class="btn-ghost" onclick={() => requestBlock(null)} aria-label={m.common_close()}><IconX size={18} /></button>
 			</div>
 			<div class="panel-body">
 				<BlockConfigPanel
 					block={editingBlock}
 					cfg={editingCfg}
+					session={editSession}
 					anchor={editingAnchor}
 					onUpdate={(newCfg) => { editingCfg = newCfg; }}
 					onAnchorChange={(a) => { editingAnchor = a; }}

@@ -10,8 +10,8 @@ export default defineBlock({
 	icon: IconAbc,
 	Render,
 	Editor,
-	audit(c, { str, empty }) {
-		if (!str(c.markdown)) empty();
+	audit(c, { richHasContent, empty }) {
+		if (!richHasContent(c)) empty();
 	},
-	toMarkdown: (c, { str }) => str(c.markdown),
+	toMarkdown: (c, { richContent }) => richContent(c),
 });

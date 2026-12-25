@@ -21,6 +21,11 @@
 		img.addEventListener('load', read);
 		return { destroy: () => img.removeEventListener('load', read) };
 	}
+
+	const minSize = $derived([
+		block.config.minSizePx != null && `${block.config.minSizePx} px`,
+		block.config.minSizeMm != null && `${block.config.minSizeMm} mm`,
+	].filter(Boolean).join(' / '));
 </script>
 
 {#if block.config.logoUrl}
@@ -51,8 +56,8 @@
 			{#if block.config.clearspace != null}
 				<div><dt>{t.clearspace}</dt><dd>{block.config.clearspace}{t.xHeight}</dd></div>
 			{/if}
-			{#if block.config.minSizePx != null}
-				<div><dt>{t.minSize}</dt><dd>{block.config.minSizePx}px / {block.config.minSizeMm ?? '—'}mm</dd></div>
+			{#if minSize}
+				<div><dt>{t.minSize}</dt><dd>{minSize}</dd></div>
 			{/if}
 		</dl>
 		{#if block.config.description}

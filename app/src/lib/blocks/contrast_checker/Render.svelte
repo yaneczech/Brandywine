@@ -16,8 +16,18 @@
 	// svelte-ignore state_referenced_locally
 	let contrastBg = $state(typeof block.config.background === 'string' ? block.config.background : '#ffffff');
 
-	const fg = $derived(/^#[0-9a-f]{6}$/i.test(contrastFg) ? contrastFg : '#171717');
-	const bg = $derived(/^#[0-9a-f]{6}$/i.test(contrastBg) ? contrastBg : '#ffffff');
+	const isHex = (value: string) => /^#[0-9a-f]{6}$/i.test(value);
+	const fg = $derived(isHex(contrastFg) ? contrastFg : '#171717');
+	const bg = $derived(isHex(contrastBg) ? contrastBg : '#ffffff');
+
+	// What is being typed into a HEX field; the colour changes once the code is complete
+	let typing = $state<{ fg?: string; bg?: string }>({});
+	function typeHex(which: 'fg' | 'bg', value: string) {
+		typing[which] = value;
+		const hex = `#${value.trim().replace(/^#/, '')}`;
+		if (!isHex(hex)) return;
+		if (which === 'fg') contrastFg = hex; else contrastBg = hex;
+	}
 	// Unrounded ratio drives thresholds; display truncates (never rounds up past a threshold)
 	const ratio = $derived(contrastRatio(fg, bg));
 	const ratioLabel = $derived((Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2));
@@ -114,8 +124,9 @@
 				<span class="cc-label">{label}</span>
 				<div class="cc-input">
 					<input type="color" value={which === 'fg' ? fg : bg} oninput={(e) => { const v = (e.target as HTMLInputElement).value; if (which === 'fg') contrastFg = v; else contrastBg = v; }} aria-label={label} />
-					<input type="text" value={(which === 'fg' ? fg : bg).toUpperCase()} maxlength="7" spellcheck="false"
-						oninput={(e) => { let v = (e.target as HTMLInputElement).value.trim(); if (!v.startsWith('#')) v = `#${v}`; if (which === 'fg') contrastFg = v; else contrastBg = v; }} aria-label="{label} HEX" />
+					<input type="text" value={typing[which as 'fg' | 'bg'] ?? (which === 'fg' ? fg : bg).toUpperCase()} maxlength="7" spellcheck="false"
+						oninput={(e) => typeHex(which as 'fg' | 'bg', e.currentTarget.value)}
+							onblur={() => (typing[which as 'fg' | 'bg'] = undefined)} aria-label="{label} HEX" />
 				</div>
 				{#if paletteForChecker.length}
 					<div class="cc-swatches">

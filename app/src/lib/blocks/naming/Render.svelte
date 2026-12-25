@@ -1,11 +1,9 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
-	import { markdownFallback } from '../_shared/content';
+	import RichTextRender from '../rich_text/Render.svelte';
 
-	const { block }: BlockRenderProps = $props();
+	const props: BlockRenderProps = $props();
 </script>
 
-{#if block.config.markdown}
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- markdownFallback() escapes input before adding paragraph markup. -->
-	<div class="prose">{@html markdownFallback(block.config.markdown)}</div>
-{/if}
+<!-- The editor stores rich content; older blocks keep their Markdown text. Rich text reads both. -->
+<RichTextRender {...props} />

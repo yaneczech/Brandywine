@@ -15,6 +15,39 @@ releases may include breaking changes, listed under **Changed**.
 - The README shows Brandywine's own brand manual; `scripts/demo` no longer needs
   the checkout of another project
 
+### Fixed
+
+- The Naming block shows the text saved in its editor; until now readers, the
+  content audit and the Markdown export saw only text from older versions
+- The chart block accepts values such as `80%` or `42,5`, leaves out lines
+  without a number and draws the radar only from three values up
+- A block opened from the manual check shows its saved content; list editors
+  used to open empty, and saving then erased the block
+- The page editor, Brand settings and Settings ask before unsaved changes are
+  lost, and the page editor marks a block with unsaved changes
+- Tables are edited cell by cell, so a value may contain a comma. Rows can be
+  added, moved and removed, and cells pasted from a spreadsheet
+- The grid block draws the values its editor shows, and a web grid is no longer
+  turned upright
+- The contrast checker accepts a typed HEX code, and contrast is rounded down,
+  so 4.49 never passes as 4.5
+- Cards choose images from the asset library, and the manual check reports a
+  missing one. Items of list blocks can be moved up and down
+- Markdown exports include text style descriptions, colour ratio labels,
+  before and after labels and card images. Empty code blocks are left out
+- Logo specification shows the sizes the brand really set, instead of offering
+  default values that readers never saw
+- The gallery offers columns and captions; options without any effect are gone
+  (gallery autoplay, Masonry in the asset gallery)
+- Copy buttons work on installations without HTTPS and no longer report
+  success when copying fails
+- Dashboard shows the real version. Form fields in Activity, AI access,
+  Releases and the typography rules match the rest of the admin
+- The release page links to the manual check for problems that do not block
+  publishing
+- The manual menu marks the current page with the same half-pill as the admin
+  menu
+
 ## [0.3.0] - 2026-12-25
 
 Update with `./brandywine update`: it backs up first and also brings the new

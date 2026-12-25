@@ -1,18 +1,20 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
+	import { chartEntries } from './data';
 
 	const { block }: BlockRenderProps = $props();
+	const entries = $derived(chartEntries(block.config.data));
 </script>
 
-{#if block.config.data}
-	{@const lines = String(block.config.data).trim().split('\n').filter(Boolean)}
-	{@const entries = lines.map(l => { const [label, val] = l.split(':'); return { label: label?.trim() ?? '', value: Math.min(100, Math.max(0, Number(val?.trim() ?? 0))) }; })}
+{#if entries.length}
 	{@const count = entries.length}
 	{@const cx = 220}
 	{@const cy = 190}
 	{@const r  = 130}
 	<div class="chart-wrap">
-		<svg class="radar-chart" viewBox="0 0 440 380" aria-label={String(block.config.datasetLabel ?? 'Brand chart')}>
+		<!-- A radar needs three axes; with fewer, the bars alone say it -->
+		{#if count >= 3}
+		<svg class="radar-chart" role="img" viewBox="0 0 440 380" aria-label={String(block.config.datasetLabel ?? 'Brand chart')}>
 			<!-- grid rings -->
 			{#each [0.25,0.5,0.75,1] as ring (ring)}
 				<polygon class="radar-grid"
@@ -45,6 +47,7 @@
 				>{label}</text>
 			{/each}
 		</svg>
+		{/if}
 		<div class="chart-legend">
 			{#each entries as {label,value}, i (`${label}-${i}`)}
 				<div class="legend-row">

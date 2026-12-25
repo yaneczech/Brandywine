@@ -6,7 +6,13 @@
 	import AssetPickerModal from '$lib/components/admin/AssetPickerModal.svelte';
 
 	const { cfg, onUpdate }: BlockEditorProps = $props();
-	const { str, num, set, setStr, setNum } = configFields(() => cfg, (next) => onUpdate(next));
+	const { str, set, setStr } = configFields(() => cfg, (next) => onUpdate(next));
+
+	// An empty field stays empty: readers see only sizes the brand really set
+	function setSize(e: Event, key: string) {
+		const { value } = e.currentTarget as HTMLInputElement;
+		set(key, value === '' ? null : Number(value));
+	}
 
 	// Asset picker: which config key receives the chosen file
 	let pickerOpen = $state(false);
@@ -29,15 +35,15 @@
 	<div class="fields-row">
 		<label class="field">
 			<span>{m.be_clear_space()}</span>
-			<input type="number" step={0.1} min={0} max={10} value={num('clearspace', 1)} oninput={e => setNum(e, 'clearspace')} />
+			<input type="number" step={0.1} min={0} max={10} value={cfg.clearspace ?? ''} placeholder="1" oninput={e => setSize(e, 'clearspace')} />
 		</label>
 		<label class="field">
 			<span>{m.be_min_size_px()}</span>
-			<input type="number" min={1} value={num('minSizePx', 24)} oninput={e => setNum(e, 'minSizePx')} />
+			<input type="number" min={1} value={cfg.minSizePx ?? ''} placeholder="24" oninput={e => setSize(e, 'minSizePx')} />
 		</label>
 		<label class="field">
 			<span>{m.be_min_size_mm()}</span>
-			<input type="number" step={0.5} min={1} value={num('minSizeMm', 10)} oninput={e => setNum(e, 'minSizeMm')} />
+			<input type="number" step={0.5} min={1} value={cfg.minSizeMm ?? ''} placeholder="10" oninput={e => setSize(e, 'minSizeMm')} />
 		</label>
 	</div>
 	<label class="field">

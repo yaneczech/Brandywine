@@ -3,6 +3,7 @@
   Contains only: anchor, section heading, intro text, callout.
   Props:
     block         — the block being edited
+    session       — changes with every new draft (remounts the intro editor)
     cfg           — current config (shared editingCfg from parent)
     anchor        — current anchor value
     onUpdate      — called with updated cfg when context fields change
@@ -12,9 +13,10 @@
 	import * as m from '$lib/paraglide/messages';
 	import RichContentEditor from '$lib/components/admin/RichContentEditor.svelte';
 
-	const { block, cfg, anchor, onUpdate, onAnchorChange }: {
+	const { block, cfg, session, anchor, onUpdate, onAnchorChange }: {
 		block: { id: string; type: string };
 		cfg: Record<string, unknown>;
+		session: number;
 		anchor: string;
 		onUpdate: (newCfg: Record<string, unknown>) => void;
 		onAnchorChange: (newAnchor: string) => void;
@@ -71,7 +73,7 @@
 
 			<div class="field">
 				<span class="field-label">{m.block_ctx_intro()}</span>
-				{#key block.id}
+				{#key session}
 					<RichContentEditor
 						value={introValue}
 						legacyMarkdown={introLegacy}

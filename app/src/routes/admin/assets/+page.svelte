@@ -657,7 +657,7 @@
 
 </script>
 
-<svelte:head><title>Assets · Brandywine</title></svelte:head>
+<svelte:head><title>{m.admin_assets()} · Brandywine</title></svelte:head>
 <svelte:window onpointermove={resizeSidebar} onpointerup={stopSidebarResize} onclick={(e) => {
 	// Close the folder menu on any click outside it
 	if (activeFolderMenu && !(e.target as Element | null)?.closest?.('.folder-actions')) activeFolderMenu = null;

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import * as m from '$lib/paraglide/messages';
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { onMount } from 'svelte';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { toast } from '$lib/ui/toast.svelte';
@@ -102,12 +104,8 @@
 
 	async function copy() {
 		if (!createdUrl) return;
-		try {
-			await navigator.clipboard.writeText(createdUrl);
-			toast.success(t.copied);
-		} catch {
-			// Clipboard unavailable: the field stays selectable
-		}
+		if (await copyToClipboard(createdUrl)) toast.success(t.copied);
+		else toast.error(m.copy_failed());
 	}
 
 	async function revoke(id: string) {

@@ -1,4 +1,5 @@
 import type { PageServerLoad } from './$types';
+import { version } from '../../../package.json';
 import { db } from '$db';
 import { users, assets, colors, typographyFonts, manualPages, brandSettings } from '$db/schema';
 import { count, eq } from 'drizzle-orm';
@@ -19,5 +20,5 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// Only problems are shown; a failed check never breaks the dashboard
 	let media: MediaDiagnostics | null = null;
 	if (locals.user && canEdit(locals.user.role)) media = await loadMediaDiagnostics().catch(() => null);
-	return { stats: { users: userCount, assets: assetCount, colors: colorCount, fonts: fontCount, pages: pageCount }, showOnboarding, media };
+	return { stats: { users: userCount, assets: assetCount, colors: colorCount, fonts: fontCount, pages: pageCount }, showOnboarding, media, version };
 };
