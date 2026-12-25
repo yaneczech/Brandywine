@@ -36,6 +36,8 @@ releases may include breaking changes, listed under **Changed**.
   Releases and the typography rules match the rest of the admin
 - The release page links to the manual check for problems that do not block
   publishing
+- The manual menu marks the current page with the same half-pill as the admin
+  menu
 
 ## [0.3.0] - 2026-12-25
 
