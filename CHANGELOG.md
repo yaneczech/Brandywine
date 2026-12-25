@@ -6,6 +6,18 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-25
+
+Update with `./brandywine update`: it backs up first and also brings the new
+`docker-compose.yml` and `brandywine` script. If you pull the images by hand
+instead, take both files from this release too. The database changes on the
+first start (migrations 0037 to 0039), so going back to 0.2.1 means restoring
+the backup made before the update.
+
+Uploaded font files that the published manual uses can now be downloaded by
+everyone who may read the manual. Check that the licences of your fonts allow
+use on the web.
+
 ### Added
 
 - "Load more" in the asset library and the file picker, and search that also
@@ -189,6 +201,7 @@ First public release.
 - The worker's path guard used a different default upload folder than the
   rest of the worker
 
+[0.3.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.3.0
 [0.2.1]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.1
 [0.2.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.0
 [0.1.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.1.0
