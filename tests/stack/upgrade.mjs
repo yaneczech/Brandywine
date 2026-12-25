@@ -1,7 +1,10 @@
 /** K4: from the previous release to this checkout, and back from its backup. */
+import { readFileSync } from 'node:fs';
 import { client, createStack, png, reporter, setupAdmin, sha256, until, APP_IMAGE, WORKER_IMAGE, CURRENT } from './lib.mjs';
 
-const PREVIOUS = process.env.STACK_PREVIOUS_VERSION ?? '0.2.1';
+const PREVIOUS = process.env.STACK_PREVIOUS_VERSION ?? '0.3.0';
+/** Every migration in this checkout; a release may bring none. */
+const MIGRATIONS = JSON.parse(readFileSync(new URL('../../app/drizzle/migrations/meta/_journal.json', import.meta.url), 'utf8')).entries.length;
 
 /** Lines that differ, for the failure message. */
 function changes(before, after) {
@@ -36,13 +39,12 @@ export default async function upgrade() {
 		};
 		const migrations = async () => Number((await stack.sql('SELECT count(*) FROM drizzle.__drizzle_migrations'))[0][0]);
 		const before = await outputs();
-		const oldMigrations = await migrations();
 		await stack.cli(['backup', 'backups/previous']);
 
 		await t.scenario('Update', async () => {
 			await stack.switchTo({ BRANDYWINE_IMAGE: APP_IMAGE, BRANDYWINE_WORKER_IMAGE: WORKER_IMAGE, BRANDYWINE_VERSION: CURRENT });
 			t.check('the session survives the update', await admin.status('/admin') === 200);
-			t.check('new migrations ran', await migrations() > oldMigrations, `${oldMigrations} → ${await migrations()}`);
+			t.check('migrations are complete after the update', await migrations() === MIGRATIONS, `${await migrations()} of ${MIGRATIONS}`);
 			t.check('readers get the same content', JSON.stringify(await outputs()) === JSON.stringify(before), changes(before, await outputs()));
 			t.check('the original is intact', sha256(await admin.bytes(`/api/assets/${asset.id}/download`)) === sha256(data));
 			const next = await admin.upload('after.png', png(120, 120, [200, 10, 10]));
@@ -56,7 +58,7 @@ export default async function upgrade() {
 			const restored = await stack.cli(['restore', 'backups/previous', '--yes'], { allowFailure: true });
 			if (!t.check('the older backup is restored and migrated', restored.code === 0, restored.out.slice(-2500))) return;
 			await admin.login(account.email, account.password);
-			t.check('migrations are complete', await migrations() > oldMigrations);
+			t.check('migrations are complete after the restore', await migrations() === MIGRATIONS, `${await migrations()} of ${MIGRATIONS}`);
 			t.check('readers get the content of the backup', JSON.stringify(await outputs()) === JSON.stringify(before), changes(before, await outputs()));
 			await admin.json('/api/manual/pages', { method: 'POST', body: { title: 'Restored', slug: 'restored' } });
 			const release = await admin.action('/admin/releases?/publish', { note: 'restored', expected: (await stack.sql('SELECT max(id) FROM releases'))[0][0] });
