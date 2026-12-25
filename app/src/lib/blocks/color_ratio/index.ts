@@ -13,8 +13,9 @@ export default defineBlock({
 	audit(c, { arr, empty }) {
 		if (!arr(c.items).length) empty();
 	},
-	toMarkdown: (c, { arr, colors }) => arr<{ colorId?: string; percent?: number }>(c.items).map((i) => {
+	toMarkdown: (c, { str, arr, colors }) => arr<{ colorId?: string; hex?: string; label?: string; percent?: number }>(c.items).map((i) => {
 		const color = colors.find((x) => x.id === i.colorId);
-		return color ? `- ${color.name} (${color.hex.toUpperCase()}): ${Number(i.percent) || 0} %` : '';
+		const hex = color?.hex ?? str(i.hex);
+		return hex ? `- ${str(i.label) || color?.name || hex.toUpperCase()} (${hex.toUpperCase()}): ${Number(i.percent) || 0} %` : '';
 	}).filter(Boolean).join('\n'),
 });

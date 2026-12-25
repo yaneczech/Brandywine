@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { ensureContrast, contrastRatio } from '$lib/ui/contrast';
 	import { pageNumbers } from '$lib/manual/numbering';
 	import type { LayoutData } from './$types';
@@ -267,7 +268,7 @@
 	let mcpCopied = $state(false);
 	async function copyMcpUrl() {
 		const url = `${location.origin}/api/mcp`;
-		try { await navigator.clipboard.writeText(url); } catch { window.prompt('MCP URL', url); return; }
+		if (!(await copyToClipboard(url))) { window.prompt('MCP URL', url); return; }
 		mcpCopied = true;
 		setTimeout(() => (mcpCopied = false), 1800);
 	}

@@ -2,6 +2,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import type { BlockEditorProps } from '../types';
 	import { configArray } from '../_shared/editor';
+	import RowActions from '../_shared/RowActions.svelte';
 
 	const { cfg, onUpdate }: BlockEditorProps = $props();
 
@@ -24,7 +25,7 @@
 				<textarea rows={2} value={item.answer} placeholder={m.be_answer()}
 					oninput={e => updateAccordion(accordionItems.map((x, j) => j === i ? { ...x, answer: (e.target as HTMLTextAreaElement).value } : x))}></textarea>
 			</div>
-			<button class="btn-ghost sm danger" onclick={() => updateAccordion(accordionItems.filter((_, j) => j !== i))}>✕</button>
+			<RowActions items={accordionItems} index={i} onChange={updateAccordion} />
 		</div>
 	{/each}
 	<button class="btn-add" onclick={() => updateAccordion([...accordionItems, { question: '', answer: '' }])}>{m.be_add_item()}</button>

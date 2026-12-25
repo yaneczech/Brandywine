@@ -22,9 +22,9 @@ export function hexToRgbStr(hex: string, color: ColorRow): string {
 	return `${r}, ${g}, ${b}`;
 }
 
-/** WCAG contrast ratio rounded to one decimal, as the colour cards show it */
+/** WCAG contrast ratio cut to one decimal, as the colour cards show it: 4.46 must not read as a passing 4.5 */
 export function wcagContrast(hex1: string, hex2: string): number {
-	return Math.round(contrastRatio(hex1, hex2) * 10) / 10;
+	return Math.floor(contrastRatio(hex1, hex2) * 10 + 1e-9) / 10;
 }
 
 export function contrastOnColor(hex: string): string {
@@ -95,6 +95,6 @@ export function productionLabel(type: ProductionRef['type']) {
 	if (type === 'pantone') return 'Pantone';
 	if (type === 'ral') return 'RAL';
 	if (type === 'ncs') return 'NCS';
-	if (type === 'foil') return 'Signmaking fólie';
+	if (type === 'foil') return 'Vinyl';
 	return 'Reference';
 }

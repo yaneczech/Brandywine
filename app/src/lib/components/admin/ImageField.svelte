@@ -36,7 +36,7 @@
 
 <div class="imf" class:compact>
 	<div class="imf-head">
-		<span class="imf-label">{label}{#if hint}<span class="imf-hint"> {hint}</span>{/if}</span>
+		<span class="imf-label">{label}{#if hint}<span class="imf-hint">{hint}</span>{/if}</span>
 		<button type="button" class="imf-url-toggle" class:on={showUrl} onclick={() => (showUrl = !showUrl)}
 			title={m.be_image_url()} aria-label={m.be_image_url()} aria-pressed={showUrl}>
 			<IconLink size={13} stroke={1.5} />
@@ -85,7 +85,7 @@
 	.imf { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 	.imf-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 	.imf-label { font-size: var(--text-sm); font-weight: 500; color: var(--color-text); }
-	.imf-hint { font-weight: 400; color: var(--color-muted); }
+	.imf-hint { margin-inline-start: 0.35em; font-weight: 400; color: var(--color-muted); }
 	.imf-url-toggle {
 		display: grid; place-items: center; width: 24px; height: 24px;
 		border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-placeholder);

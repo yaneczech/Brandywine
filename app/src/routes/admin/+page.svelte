@@ -133,7 +133,7 @@
 	<footer class="dash-meta">
 		<span>Brandywine</span>
 		<span class="dash-meta-sep" aria-hidden="true"></span>
-		<span>{m.dash_version()} <span class="mono">0.1.0</span></span>
+		<span>{m.dash_version()} <span class="mono">{data.version}</span></span>
 	</footer>
 </div>
 

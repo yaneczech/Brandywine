@@ -172,7 +172,7 @@
 	{:else if data}
 		<div class="row">
 			<label for="typofix-lang">{t.language}</label>
-			<select id="typofix-lang" value={lang} onchange={(e) => selectLanguage(e.currentTarget.value)}>
+			<select class="input" id="typofix-lang" value={lang} onchange={(e) => selectLanguage(e.currentTarget.value)}>
 				{#each data.languages as l (l.language)}
 					<option value={l.language}>{l.language}{l.language === data.manualLanguage ? ` (${t.manual})` : ''}</option>
 				{/each}
@@ -196,7 +196,7 @@
 		{#if mode !== 'off' && (mode === 'manual' || variantChoices.length > 1)}
 			<div class="row">
 				<label for="typofix-variant">{t.variant}</label>
-				<select id="typofix-variant" value={variant} onchange={(e) => selectVariant(e.currentTarget.value)}>
+				<select class="input" id="typofix-variant" value={variant} onchange={(e) => selectVariant(e.currentTarget.value)}>
 					<option value="" disabled>{t.choose}</option>
 					{#each variantChoices as v (v.type)}
 						<option value={v.type}>{v.localName || v.title} · {v.type}</option>
@@ -212,7 +212,7 @@
 		<div class="row">
 			<label for="typofix-exceptions">{t.exceptions}</label>
 			<p class="hint">{t.exceptionsHint}</p>
-			<textarea id="typofix-exceptions" rows="3" bind:value={exceptionsText}></textarea>
+			<textarea class="input" id="typofix-exceptions" rows="3" bind:value={exceptionsText}></textarea>
 		</div>
 
 		{#if data.rules && mode !== 'off'}
@@ -264,7 +264,7 @@
 	legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 	label { font-weight: 600; }
 	.radio { display: flex; align-items: center; gap: 8px; font-weight: 400; min-height: 32px; }
-	select, textarea { max-width: 480px; font: inherit; }
+	select, textarea { max-width: 480px; }
 	.status { margin: 0; padding: 8px 10px; border-left: 3px solid var(--color-success, #2e7d32); background: var(--color-hover); font-size: var(--text-sm, 0.875rem); }
 	.status.warn { border-left-color: var(--color-warning, #b26a00); }
 	.rules summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }

@@ -15,5 +15,5 @@ export default defineBlock({
 	audit(_c, { warn, fontRows }) {
 		if (!fontRows.length) warn('no_fonts', m.audit_no_fonts());
 	},
-	toMarkdown: (_c, { typographyMarkdown }) => typographyMarkdown(),
+	toMarkdown: (c, { str, typographyMarkdown }) => [str(c.description), typographyMarkdown()].filter(Boolean).join('\n\n'),
 });

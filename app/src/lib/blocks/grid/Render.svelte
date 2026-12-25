@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
 	import { useManualStrings } from '$lib/manual/ui-strings';
+	import { gridFormatLabel, gridSpec } from './model';
 
 	const { block }: BlockRenderProps = $props();
 	const strings = useManualStrings();
@@ -10,22 +11,19 @@
 	const grows = $derived(Math.max(0, Number(block.config.rows ?? 0)));
 	const ggutter = $derived(Number(block.config.gutter ?? 24));
 	const ggutterR = $derived(Number(block.config.gutterRow ?? ggutter));
-	const gunit = $derived(String(block.config.unit ?? (String(block.config.medium ?? 'web') === 'print' ? 'mm' : 'px')));
-	const gmedium = $derived(String(block.config.medium ?? 'web'));
-	const gformat = $derived(String(block.config.format ?? (gmedium === 'print' ? 'A4' : 'web')));
-	const gorient = $derived(String(block.config.orientation ?? 'portrait'));
+	const spec = $derived(gridSpec(block.config));
+	const gunit = $derived(spec.unit);
+	const gmedium = $derived(spec.medium);
+	const gformat = $derived(spec.format);
 	const gbaseline = $derived(Number(block.config.baselineGrid ?? 0));
 	// 4-sided margins
-	const gmarginBase = $derived(Number(block.config.margin ?? 40));
-	const gmT = $derived(Number(block.config.marginTop    ?? gmarginBase));
-	const gmR = $derived(Number(block.config.marginRight  ?? gmarginBase));
-	const gmB = $derived(Number(block.config.marginBottom ?? gmarginBase));
-	const gmL = $derived(Number(block.config.marginLeft   ?? gmarginBase));
-	// Reference document dimensions in native units
-	const FDIMS = $derived({ web:[Number(block.config.maxWidth??1280),720], A4:[210,297], A3:[420,297], A5:[148,210], Letter:[216,279], square:[1000,1000], story:[1000,1778] } as Record<string, number[]>);
-	const fdim = $derived(FDIMS[gformat] ?? FDIMS['web']);
-	const docW = $derived(gorient === 'landscape' && fdim[0] < fdim[1] ? fdim[1] : gorient === 'portrait' && fdim[0] > fdim[1] ? fdim[1] : fdim[0]);
-	const docH = $derived(gorient === 'landscape' && fdim[0] < fdim[1] ? fdim[0] : gorient === 'portrait' && fdim[0] > fdim[1] ? fdim[0] : fdim[1]);
+	const gmT = $derived(spec.margins.top);
+	const gmR = $derived(spec.margins.right);
+	const gmB = $derived(spec.margins.bottom);
+	const gmL = $derived(spec.margins.left);
+	// Document dimensions in native units
+	const docW = $derived(spec.width);
+	const docH = $derived(spec.height);
 	// SVG internal coordinate space (docW → 800 units)
 	const SW = $derived(800);
 	const SH = $derived(Math.round(SW * docH / docW));
@@ -194,8 +192,8 @@
 		<div><dt>{t.gutter}</dt><dd>{ggutter} {gunit}</dd></div>
 		{#if grows > 0 && ggutterR !== ggutter}<div><dt>{t.gutterRows}</dt><dd>{ggutterR} {gunit}</dd></div>{/if}
 		<div><dt>{t.margins}</dt><dd>{marginLabel}</dd></div>
-		{#if gmedium !== 'print'}<div><dt>{t.maxWidth}</dt><dd>{block.config.maxWidth ?? 1280} {gunit}</dd></div>{/if}
-		{#if gmedium === 'print'}<div><dt>{t.format}</dt><dd>{gformat} {gorient === 'portrait' ? '↕' : '↔'}</dd></div>{/if}
+		{#if gmedium === 'web'}<div><dt>{t.maxWidth}</dt><dd>{spec.maxWidth} {gunit}</dd></div>{/if}
+		{#if gmedium !== 'web'}<div><dt>{t.format}</dt><dd>{gridFormatLabel(spec)}</dd></div>{/if}
 		{#if gbaseline > 0}<div><dt>Baseline</dt><dd>{gbaseline} {gunit}</dd></div>{/if}
 		<div><dt>{t.medium}</dt><dd>{gmedium === 'print' ? t.print : gmedium === 'web' ? 'Web' : gmedium === 'social' ? 'Social' : gmedium}</dd></div>
 	</dl>

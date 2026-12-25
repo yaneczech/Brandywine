@@ -95,26 +95,26 @@
 
 	<form class="filters" method="GET">
 		<label><span>{t.person}</span>
-			<select name="actor" value={data.filter.actor ?? ''}>
+			<select class="input" name="actor" value={data.filter.actor ?? ''}>
 				<option value="">{t.everyone}</option>
 				{#each data.actors as a (a.id)}<option value={a.id}>{a.name || a.email}</option>{/each}
 			</select>
 		</label>
 		<label><span>{t.area}</span>
-			<select name="area" value={data.filter.area ?? ''}>
+			<select class="input" name="area" value={data.filter.area ?? ''}>
 				<option value="">{t.all}</option>
 				{#each Object.keys(AREA).filter((k) => !['colors', 'text_styles', 'auth', 'typofix'].includes(k)) as key (key)}<option value={key}>{area(key)}</option>{/each}
 			</select>
 		</label>
 		<label><span>{t.via}</span>
-			<select name="via" value={data.filter.via ?? ''}>
+			<select class="input" name="via" value={data.filter.via ?? ''}>
 				<option value="">{t.anywhere}</option>
 				{#each Object.entries(t.viaLabels) as [key, label] (key)}<option value={key}>{label}</option>{/each}
 			</select>
 		</label>
-		<label><span>{t.from}</span><input type="date" name="from" value={data.filter.from ?? ''} /></label>
-		<label><span>{t.to}</span><input type="date" name="to" value={data.filter.to ?? ''} /></label>
-		<label class="grow"><span>{t.search}</span><input type="search" name="q" value={data.filter.q ?? ''} placeholder={t.searchPlaceholder} /></label>
+		<label><span>{t.from}</span><input class="input" type="date" name="from" value={data.filter.from ?? ''} /></label>
+		<label><span>{t.to}</span><input class="input" type="date" name="to" value={data.filter.to ?? ''} /></label>
+		<label class="grow"><span>{t.search}</span><input class="input" type="search" name="q" value={data.filter.q ?? ''} placeholder={t.searchPlaceholder} /></label>
 		<div class="filter-actions">
 			<button type="submit" class="btn btn-primary">{t.apply}</button>
 			<a class="btn btn-secondary" href="/admin/activity">{t.reset}</a>

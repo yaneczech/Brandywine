@@ -13,11 +13,12 @@
 <div class="fields">
 	<label class="field">
 		<span>{m.be_embed_url()}</span>
-		<input type="text" value={str('url')} placeholder="https://youtube.com/…, vimeo.com/…, figma.com/…, loom.com/… nebo /uploads/video.mp4" oninput={e => setStr(e, 'url')} />
+		<input type="text" value={str('url')} placeholder={m.be_embed_placeholder()} oninput={e => setStr(e, 'url')} />
 		{#if str('url')}
 			<small class="embed-status" class:ok={embedHint.kind !== 'none'}>
 				{#if embedHint.kind === 'iframe'}{m.be_embed_recognised({ provider: embedHint.provider })}
 				{:else if embedHint.kind === 'video'}{m.be_embed_video()}
+				{:else if embedHint.kind === 'audio'}{m.be_embed_audio()}
 				{:else}{m.be_embed_unsupported()}{/if}
 			</small>
 		{/if}

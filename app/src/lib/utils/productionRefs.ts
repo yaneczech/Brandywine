@@ -13,7 +13,7 @@ export function defaultProductionLabel(type: ProductionRef['type']): string {
 	if (type === 'pantone') return 'Pantone';
 	if (type === 'ral') return 'RAL';
 	if (type === 'ncs') return 'NCS';
-	if (type === 'foil') return 'Signmaking fólie';
+	if (type === 'foil') return 'Vinyl';
 	return 'Reference';
 }
 

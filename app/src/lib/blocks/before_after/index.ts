@@ -16,5 +16,5 @@ export default defineBlock({
 		else if (!fileExists(str(c.beforeUrl)) || !fileExists(str(c.afterUrl))) broken(m.audit_what_compare_image());
 	},
 	toMarkdown: (c, { str, abs }) =>
-		[str(c.beforeUrl) && `Before: ${abs(str(c.beforeUrl))}`, str(c.afterUrl) && `After: ${abs(str(c.afterUrl))}`].filter(Boolean).join('\n'),
+		[str(c.beforeUrl) && `${str(c.beforeLabel) || 'Before'}: ${abs(str(c.beforeUrl))}`, str(c.afterUrl) && `${str(c.afterLabel) || 'After'}: ${abs(str(c.afterUrl))}`].filter(Boolean).join('\n'),
 });

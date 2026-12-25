@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { toast } from '$lib/ui/toast.svelte';
 	import { ask } from '$lib/ui/dialog.svelte';
 	import Modal from '$lib/components/ui/Modal.svelte';
@@ -493,6 +494,11 @@
 			}
 		}
 	});
+
+	async function copyText(text: string) {
+		if (await copyToClipboard(text)) toast.success(m.users_magic_copied());
+		else toast.error(m.copy_failed());
+	}
 </script>
 
 
@@ -1061,7 +1067,7 @@
 	{/if}
 
 	<!-- Typofix: typography rules per manual language -->
-	<div id="typography-rules" style="margin-top: 40px;">
+	<div id="typography-rules" class="rules-section">
 	<a class="admin-help-link" href="/admin/help/typography" target="_blank" rel="noopener">{getLocale() === 'cs' ? 'Typografická pravidla (nová záložka)' : 'Typographic rules (new tab)'}</a>
 		<TypofixSettings />
 	</div>
@@ -1269,8 +1275,8 @@
 		</div>
 	{/if}
 	{#snippet footer()}
-		<button class="btn btn-secondary" onclick={() => { navigator.clipboard.writeText(glyphModal!.char); toast.success(m.users_magic_copied()); }}>{m.typo_copy_glyph()}</button>
-		<button class="btn btn-secondary" onclick={() => { navigator.clipboard.writeText(charCodeStr(glyphModal!.char)); toast.success(m.users_magic_copied()); }}>{m.typo_copy_code()}</button>
+		<button class="btn btn-secondary" onclick={() => copyText(glyphModal!.char)}>{m.typo_copy_glyph()}</button>
+		<button class="btn btn-secondary" onclick={() => copyText(charCodeStr(glyphModal!.char))}>{m.typo_copy_code()}</button>
 	{/snippet}
 </Modal>
 
@@ -1320,6 +1326,8 @@
 .ptab.active { color: var(--color-text); border-bottom-color: var(--color-accent); font-weight: 500; }
 .ptab-count { font-size: var(--text-xs); color: var(--color-placeholder); font-variant-numeric: tabular-nums; }
 .ptab.active .ptab-count { color: var(--color-muted); }
+
+	.rules-section { margin-top: 40px; padding: 0 32px 48px; }
 
 /* ── Font cards ───────────────────────────────────────────────────────────── */
 	.fonts-list { display: flex; flex-direction: column; gap: 0; padding: 0 32px 48px; min-width: 0; }
