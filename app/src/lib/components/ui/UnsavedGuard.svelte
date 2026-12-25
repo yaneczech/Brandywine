@@ -20,15 +20,23 @@
 	}
 
 	beforeNavigate((navigation) => {
+		// The browser asks by itself when the page closes, reloads or unloads
+		if (navigation.type === 'leave') {
+			if (dirty && !leaving) navigation.cancel();
+			leaving = false;
+			return;
+		}
 		if (!dirty || leaving) return;
 		const to = navigation.to?.url;
-		if (to && !navigation.willUnload && to.pathname === navigation.from?.url.pathname) return;
+		if (!to) return;
+		const { willUnload } = navigation;
+		if (!willUnload && to.pathname === navigation.from?.url.pathname) return;
 		navigation.cancel();
-		// The browser asks by itself when the whole page unloads
-		if (navigation.willUnload || !to) return;
 		pending = () => {
 			leaving = true;
-			void goto(to).finally(() => (leaving = false));
+			// Links out of the app load a whole new page, which `goto` refuses
+			if (willUnload) location.assign(to);
+			else void goto(to).finally(() => (leaving = false));
 		};
 	});
 </script>
