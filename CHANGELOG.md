@@ -6,6 +6,15 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+### Added
+
+- A website in English and Czech (`site/`), published with GitHub Pages
+
+### Changed
+
+- The README shows Brandywine's own brand manual; `scripts/demo` no longer needs
+  the checkout of another project
+
 ## [0.3.0] - 2026-12-25
 
 Update with `./brandywine update`: it backs up first and also brings the new
