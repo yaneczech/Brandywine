@@ -400,6 +400,7 @@
 	"assets_stat_many": "souborů",
 	"assets_showing": "zobrazeno {shown} z {total}",
 	"assets_load_more": "Načíst další ({count})",
+	"assets_load_limit": "Zobrazuje se jen prvních {count} souborů. Zužte výběr složkou, typem nebo hledáním.",
 	"manual_prev": "Předchozí",
 	"manual_next": "Další",
 	"dash_manual_desc": "Stránky, obsah a kontrola veřejného manuálu.",
