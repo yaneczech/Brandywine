@@ -1,7 +1,8 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import type { BlockEditorProps } from '../types';
-	import { configFields, configArray, moveItem } from '../_shared/editor';
+	import { configFields, configArray } from '../_shared/editor';
+	import RowActions from '../_shared/RowActions.svelte';
 	import { IconPhoto } from '$lib/icons';
 	import AssetPickerModal from '$lib/components/admin/AssetPickerModal.svelte';
 
@@ -61,8 +62,7 @@
 						<option value="dark">{m.be_dark_bg()}</option>
 						{#each brandColors as bc (bc.id)}<option value={bc.hex}>{bc.name}</option>{/each}
 					</select>
-					<button class="btn-ghost sm" onclick={() => updateVariants(moveItem(logoVariants, i, i - 1))} disabled={i === 0} aria-label={m.editor_move_up()}>↑</button>
-					<button class="btn-ghost sm danger" onclick={() => updateVariants(logoVariants.filter((_, j) => j !== i))} aria-label={m.be_remove_variant()}>✕</button>
+					<RowActions items={logoVariants} index={i} onChange={updateVariants} row />
 				</div>
 				<div class="joined-field">
 					<input type="text" value={v.url} placeholder="/uploads/…logo.svg" aria-label={m.be_logo_url()} oninput={e => patchVariant(i, { url: (e.target as HTMLInputElement).value })} />

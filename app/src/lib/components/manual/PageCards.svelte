@@ -141,9 +141,7 @@
 		font-variant-numeric: tabular-nums;
 		transition: color .2s ease;
 	}
-	.card-kicker :global(svg) { transition: transform .2s var(--manual-ease); }
 	.page-card:hover .card-kicker { color: var(--manual-brand); }
-	.page-card:hover .card-kicker :global(svg) { transform: translate(2px, -2px); }
 	.landing-grid .card-arrow, .landing-grid .card-num { display: none; }
 	.landing-grid .card-body { padding-top: 20px; gap: 12px; }
 	.landing-grid .card-title {

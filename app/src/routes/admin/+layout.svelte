@@ -626,6 +626,10 @@
 	:global(.ap-content) {
 		padding: 0 var(--page-pad-x) var(--page-pad-bottom);
 	}
+	/* .ap already pads the page; only split pages pad their content */
+	:global(.ap:not(.ap-split) > .ap-content) {
+		padding: 0;
+	}
 
 	@media (max-width: 900px) {
 		:global(.ap-topbar) { align-items: flex-start; }

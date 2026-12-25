@@ -2,6 +2,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import type { BlockEditorProps } from '../types';
 	import { configFields, configArray } from '../_shared/editor';
+	import RowActions from '../_shared/RowActions.svelte';
 	import ImageField from '$lib/components/admin/ImageField.svelte';
 	import AssetPickerModal from '$lib/components/admin/AssetPickerModal.svelte';
 
@@ -69,7 +70,7 @@
 							oninput={e => updateHotspots(hotspots.map((x, j) => j === i ? { ...x, y: Number((e.target as HTMLInputElement).value) } : x))} />
 					</div>
 				</div>
-				<button class="btn-ghost sm danger" onclick={() => updateHotspots(hotspots.filter((_, j) => j !== i))} aria-label={m.common_remove()}>✕</button>
+				<RowActions items={hotspots} index={i} onChange={updateHotspots} />
 			</div>
 		{/each}
 	</div>

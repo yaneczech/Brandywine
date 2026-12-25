@@ -44,7 +44,7 @@
 	.asset-gallery.list { grid-template-columns:1fr; }
 	.asset-public-card { display:flex; align-items:center; gap: 16px; min-width:0; padding: 12px 0; border-bottom:1px solid var(--manual-border); color:var(--manual-ink); text-decoration:none; transition:color .15s ease; }
 	.asset-public-card :global(svg) { color:var(--manual-muted); transition:color .15s ease, transform .2s var(--manual-ease); }
-	.asset-public-card:hover :global(svg) { color:var(--manual-ink); transform:translateY(1px); }
+	.asset-public-card:hover :global(svg) { color:var(--manual-ink); }
 	.asset-public-preview { display:flex; align-items:center; justify-content:center; width:48px; height:40px; flex:0 0 auto; overflow:hidden; border-radius:calc(var(--manual-radius) * .6); background:var(--manual-stage); color:var(--manual-muted); font-size: var(--text-2xs); font-weight: 500; }
 	.asset-public-preview img { width:100%; height:100%; object-fit:cover; }
 	.asset-public-preview.graphic img { object-fit:contain; padding: 8px; }

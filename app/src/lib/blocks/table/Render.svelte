@@ -1,19 +1,21 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
+	import { tableData } from './model';
 
 	const { block }: BlockRenderProps = $props();
+	const table = $derived(tableData(block.config));
 </script>
 
-{#if Array.isArray(block.config.headers)}
+{#if table.headers.length}
 	<div class="table-wrap">
 		<table class="block-table">
-			<thead><tr>{#each block.config.headers as h, i (i)}<th>{h}</th>{/each}</tr></thead>
+			{#if table.headers.some((header) => header.trim())}
+				<thead><tr>{#each table.headers as h, i (i)}<th>{h}</th>{/each}</tr></thead>
+			{/if}
 			<tbody>
-				{#if Array.isArray(block.config.rows)}
-					{#each block.config.rows as row, rowIndex (rowIndex)}
-						<tr>{#each row as cell, cellIndex (cellIndex)}<td>{cell}</td>{/each}</tr>
-					{/each}
-				{/if}
+				{#each table.rows as row, rowIndex (rowIndex)}
+					<tr>{#each row as cell, cellIndex (cellIndex)}<td>{cell}</td>{/each}</tr>
+				{/each}
 			</tbody>
 		</table>
 	</div>

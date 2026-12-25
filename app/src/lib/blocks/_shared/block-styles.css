@@ -45,7 +45,7 @@
 .manual-block .link-card-body strong { overflow: hidden; font-size: var(--text-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; transition: color .15s ease; }
 .manual-block .link-card-body small { overflow: hidden; color: var(--manual-muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .manual-block .link-card-arrow { display: grid; color: var(--manual-muted); transition: color .15s ease, transform .2s var(--manual-ease, ease); }
-.manual-block .link-card:hover .link-card-arrow { color: var(--manual-ink); transform: translate(2px, -2px); }
+.manual-block .link-card:hover .link-card-arrow { color: var(--manual-ink); }
 @media (max-width: 680px) {
 	.manual-block .table-wrap { padding-right: 28px; }
 }

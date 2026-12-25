@@ -18,7 +18,10 @@ export default defineBlock({
 	toMarkdown: (c, { str, abs }) => [
 		str(c.logoUrl) && `Logo: ${abs(str(c.logoUrl))}`,
 		c.clearspace != null && `Clear space: ${c.clearspace}× x-height`,
-		c.minSizePx != null && `Minimum size: ${c.minSizePx} px / ${c.minSizeMm ?? '—'} mm`,
+		(c.minSizePx != null || c.minSizeMm != null) && `Minimum size: ${[
+			c.minSizePx != null && `${c.minSizePx} px`,
+			c.minSizeMm != null && `${c.minSizeMm} mm`,
+		].filter(Boolean).join(' / ')}`,
 		str(c.description),
 	].filter(Boolean).join('\n'),
 });

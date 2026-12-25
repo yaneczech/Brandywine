@@ -2,7 +2,7 @@
 	import type { BlockRenderProps, ColorRow, PaletteRow } from '../types';
 	import { hexToRgbStr, wcagContrast, contrastOnColor, wcagBadge, computeHsl, computeCmyk, fmtHsl, fmtCmyk, generateShades, productionRefsFor } from '../_shared/color';
 	import { subHeadingTag as headingTagFor } from '../_shared/config';
-	import { copyToClipboard } from '../_shared/clipboard';
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { colorsForSource } from '$lib/manual/color-source';
 	import { IconCheck, IconCopy } from '$lib/icons';
 	import { useManualStrings } from '$lib/manual/ui-strings';
@@ -49,10 +49,10 @@
 	}
 
 	let copiedKey = $state('');
-	function copyValue(key: string, value: string) {
+	async function copyValue(key: string, value: string) {
+		if (!(await copyToClipboard(value))) return;
 		copiedKey = key;
 		setTimeout(() => { if (copiedKey === key) copiedKey = ''; }, 1400);
-		void copyToClipboard(value);
 	}
 </script>
 

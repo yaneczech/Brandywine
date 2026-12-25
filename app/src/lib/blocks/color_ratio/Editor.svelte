@@ -2,6 +2,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import type { BlockEditorProps } from '../types';
 	import { configArray } from '../_shared/editor';
+	import RowActions from '../_shared/RowActions.svelte';
 
 	const { cfg, onUpdate, brandColors }: BlockEditorProps = $props();
 
@@ -24,13 +25,13 @@
 		{@const c = brandColors.find(b => b.id === item.colorId)}
 		<div class="ratio-row">
 			<span class="ratio-swatch" style="background:{c?.hex ?? 'transparent'}"></span>
-			<select value={item.colorId} onchange={e => updateRatio(ratioItems.map((x, j) => j === i ? { ...x, colorId: (e.target as HTMLSelectElement).value } : x))}>
+			<select value={item.colorId} aria-label={m.admin_colors()} onchange={e => updateRatio(ratioItems.map((x, j) => j === i ? { ...x, colorId: (e.target as HTMLSelectElement).value } : x))}>
 				{#each brandColors as bc (bc.id)}<option value={bc.id}>{bc.name} · {bc.hex}</option>{/each}
 			</select>
-			<input type="number" min="0" max="100" value={item.percent}
+			<input type="number" min="0" max="100" value={item.percent} aria-label="{c?.name ?? ''} %"
 				oninput={e => updateRatio(ratioItems.map((x, j) => j === i ? { ...x, percent: Number((e.target as HTMLInputElement).value) } : x))} />
 			<span class="muted">%</span>
-			<button class="btn-ghost sm danger" onclick={() => updateRatio(ratioItems.filter((_, j) => j !== i))} aria-label={m.common_remove()}>✕</button>
+			<RowActions items={ratioItems} index={i} onChange={updateRatio} row />
 		</div>
 	{/each}
 	{#if ratioItems.length}

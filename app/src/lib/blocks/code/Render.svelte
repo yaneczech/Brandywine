@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { BlockRenderProps } from '../types';
 	import { configString } from '../_shared/config';
-	import { copyToClipboard } from '../_shared/clipboard';
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { IconCheck, IconCopy } from '$lib/icons';
 	import { useManualStrings } from '$lib/manual/ui-strings';
 
@@ -12,13 +12,14 @@
 	const cfgStr = (key: string, fallback = '') => configString(block.config, key, fallback);
 
 	let copiedKey = $state('');
-	function copyValue(key: string, value: string) {
+	async function copyValue(key: string, value: string) {
+		if (!(await copyToClipboard(value))) return;
 		copiedKey = key;
 		setTimeout(() => { if (copiedKey === key) copiedKey = ''; }, 1400);
-		void copyToClipboard(value);
 	}
 </script>
 
+{#if cfgStr('code').trim()}
 <div class="code-shell">
 	<div class="code-head">
 		<span class="code-lang">{cfgStr('language') || 'code'}</span>
@@ -28,6 +29,7 @@
 	</div>
 	<pre class="code-block"><code>{block.config.code ?? ''}</code></pre>
 </div>
+{/if}
 
 <style>
 	.code-shell { overflow: hidden; border-radius: var(--manual-radius); background: var(--manual-stage); }

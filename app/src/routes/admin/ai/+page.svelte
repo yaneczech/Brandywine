@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	/**
 	 * AI access: the manual's MCP address, how to connect a client, and the
 	 * editor's own personal access tokens (create once-visible, revoke).
@@ -18,7 +19,7 @@
 		sub: 'Připojte Claude, Cursor nebo jiného klienta MCP. Bez tokenu manuál jen čte; s tokenem může stránky, bloky, barvy a textové styly doplňovat a upravovat.',
 		draftNote: 'Všechny změny z AI se ukládají do konceptu pod vaším jménem. Čtenáři je uvidí až po vydání v části Vydání. AI nic nemaže a nemění nastavení, uživatele ani přístup.',
 		address: 'Adresa MCP',
-		copy: 'Kopírovat', copied: 'Zkopírováno',
+		copy: 'Kopírovat', copied: 'Zkopírováno', copyFailed: 'Kopírování se nepovedlo. Označte text a zkopírujte ho ručně.',
 		connect: 'Připojení',
 		claudeCode: 'Claude Code',
 		cursor: 'Cursor a další klienti s vlastní hlavičkou',
@@ -39,7 +40,7 @@
 		sub: 'Connect Claude, Cursor or another MCP client. Without a token it only reads the manual; with a token it can add and edit pages, blocks, colours and text styles.',
 		draftNote: 'Every change from AI is saved to the draft under your name. Readers see it only after it is published in Releases. AI deletes nothing and does not change settings, users or access.',
 		address: 'MCP address',
-		copy: 'Copy', copied: 'Copied',
+		copy: 'Copy', copied: 'Copied', copyFailed: 'Copying failed. Select the text and copy it by hand.',
 		connect: 'Connect',
 		claudeCode: 'Claude Code',
 		cursor: 'Cursor and other clients with a custom header',
@@ -70,7 +71,8 @@
 	const date = (value: string | Date | null) => (value ? new Date(value).toLocaleDateString(cs ? 'cs-CZ' : 'en-GB') : t.never);
 
 	async function copy(text: string) {
-		try { await navigator.clipboard.writeText(text); toast.success(t.copied); } catch { toast.error(t.error); }
+		if (await copyToClipboard(text)) toast.success(t.copied);
+		else toast.error(t.copyFailed);
 	}
 
 	async function create() {
@@ -138,11 +140,11 @@
 		<form class="create" onsubmit={(e) => { e.preventDefault(); void create(); }}>
 			<label>
 				<span>{t.name}</span>
-				<input type="text" maxlength="80" bind:value={name} placeholder={t.namePlaceholder} required />
+				<input class="input" type="text" maxlength="80" bind:value={name} placeholder={t.namePlaceholder} required />
 			</label>
 			<label>
 				<span>{t.validity}</span>
-				<select bind:value={days}>
+				<select class="input" bind:value={days}>
 					{#each DAYS as d (d)}<option value={d}>{t.days(d)}</option>{/each}
 				</select>
 			</label>

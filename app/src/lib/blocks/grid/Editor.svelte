@@ -2,25 +2,27 @@
 	import * as m from '$lib/paraglide/messages';
 	import type { BlockEditorProps } from '../types';
 	import { configFields } from '../_shared/editor';
+	import { gridSpec } from './model';
 
 	const { cfg, onUpdate }: BlockEditorProps = $props();
 	const { str, num, setStr, setNum } = configFields(() => cfg, (next) => onUpdate(next));
+	const spec = $derived(gridSpec(cfg));
 </script>
 
 <div class="fields">
 	<div class="fields-row">
 		<label class="field">
 			<span>{m.be_medium()}</span>
-			<select value={str('medium') || 'web'} onchange={e => setStr(e, 'medium')}>
+			<select value={spec.medium} onchange={e => setStr(e, 'medium')}>
 				<option value="web">Web</option>
 				<option value="print">{m.be_print()}</option>
 				<option value="social">Social media</option>
 			</select>
 		</label>
-		{#if (str('medium') || 'web') === 'print'}
+		{#if spec.medium === 'print'}
 			<label class="field">
 				<span>{m.be_format()}</span>
-				<select value={str('format') || 'A4'} onchange={e => setStr(e, 'format')}>
+				<select value={spec.format} onchange={e => setStr(e, 'format')}>
 					<option value="A4">A4</option>
 					<option value="A3">A3</option>
 					<option value="A5">A5</option>
@@ -34,10 +36,10 @@
 					<option value="landscape">{m.be_landscape()}</option>
 				</select>
 			</label>
-		{:else if (str('medium') || 'web') === 'social'}
+		{:else if spec.medium === 'social'}
 			<label class="field">
 				<span>{m.be_format()}</span>
-				<select value={str('format') || 'square'} onchange={e => setStr(e, 'format')}>
+				<select value={spec.format} onchange={e => setStr(e, 'format')}>
 					<option value="square">{m.be_square()}</option>
 					<option value="story">Story (9:16)</option>
 				</select>
@@ -50,7 +52,7 @@
 		{/if}
 		<label class="field">
 			<span>{m.be_units()}</span>
-			<select value={str('unit') || ((str('medium')||'web')==='print' ? 'mm' : 'px')} onchange={e => setStr(e, 'unit')}>
+			<select value={spec.unit} onchange={e => setStr(e, 'unit')}>
 				<option value="px">px</option>
 				<option value="mm">mm</option>
 				<option value="pt">pt</option>
@@ -82,31 +84,31 @@
 		</label>
 	</div>
 	<!-- Margins -->
-	{#if (str('medium') || 'web') === 'print'}
+	{#if spec.medium === 'print'}
 		<div class="field-group-label">{m.be_margins()}</div>
 		<div class="fields-row">
 			<label class="field">
 				<span>{m.be_top()}</span>
-				<input type="number" min={0} max={240} value={num('marginTop', num('margin', 20))} oninput={e => setNum(e, 'marginTop')} />
+				<input type="number" min={0} max={240} value={spec.margins.top} oninput={e => setNum(e, 'marginTop')} />
 			</label>
 			<label class="field">
 				<span>{m.be_right_side()}</span>
-				<input type="number" min={0} max={240} value={num('marginRight', num('margin', 20))} oninput={e => setNum(e, 'marginRight')} />
+				<input type="number" min={0} max={240} value={spec.margins.right} oninput={e => setNum(e, 'marginRight')} />
 			</label>
 			<label class="field">
 				<span>{m.be_bottom()}</span>
-				<input type="number" min={0} max={240} value={num('marginBottom', num('margin', 20))} oninput={e => setNum(e, 'marginBottom')} />
+				<input type="number" min={0} max={240} value={spec.margins.bottom} oninput={e => setNum(e, 'marginBottom')} />
 			</label>
 			<label class="field">
 				<span>{m.be_left_side()}</span>
-				<input type="number" min={0} max={240} value={num('marginLeft', num('margin', 20))} oninput={e => setNum(e, 'marginLeft')} />
+				<input type="number" min={0} max={240} value={spec.margins.left} oninput={e => setNum(e, 'marginLeft')} />
 			</label>
 		</div>
 	{:else}
 		<div class="fields-row">
 			<label class="field">
 				<span>{m.be_side_margin()}</span>
-				<input type="number" min={0} max={240} value={num('margin', 40)} oninput={e => setNum(e, 'margin')} />
+				<input type="number" min={0} max={240} value={spec.margin} oninput={e => setNum(e, 'margin')} />
 			</label>
 		</div>
 	{/if}

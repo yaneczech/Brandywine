@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { ensureContrast, contrastRatio } from '$lib/ui/contrast';
 	import { pageNumbers } from '$lib/manual/numbering';
 	import type { LayoutData } from './$types';
@@ -70,11 +71,16 @@
 	}
 	const onGroundLight = $derived(onGround(manualAccentLight, paperLight, inkLight));
 	const onGroundDark  = $derived(onGround(manualAccentDark, paperDark, inkDark));
+	// Type on the interface accent (current page in the menu)
+	const onUiAccentLight = $derived(onGround(uiAccentLight, paperLight, inkLight));
+	const onUiAccentDark  = $derived(onGround(uiAccentDark, paperDark, inkDark));
 	const manualShellStyle = $derived.by(() => {
 		const mode = isDark ? 'dark' : 'light';
 		const pairs = [
 			`--manual-brand:${isDark ? uiAccentDark : uiAccentLight}`,
 			`--manual-brand-dark:${uiAccentDark}`,
+			`--manual-on-brand:${isDark ? onUiAccentDark : onUiAccentLight}`,
+			`--manual-on-brand-dark:${onUiAccentDark}`,
 			`--manual-ground:${isDark ? manualAccentDark : manualAccentLight}`,
 			`--manual-on-ground:${isDark ? onGroundDark : onGroundLight}`,
 			`--manual-radius:${radiusValue(brand?.manualBorderRadius)}px`,
@@ -267,7 +273,7 @@
 	let mcpCopied = $state(false);
 	async function copyMcpUrl() {
 		const url = `${location.origin}/api/mcp`;
-		try { await navigator.clipboard.writeText(url); } catch { window.prompt('MCP URL', url); return; }
+		if (!(await copyToClipboard(url))) { window.prompt('MCP URL', url); return; }
 		mcpCopied = true;
 		setTimeout(() => (mcpCopied = false), 1800);
 	}
@@ -451,7 +457,7 @@
 			<aside class="sidebar" class:open={mobileMenuOpen} id="manual-sidebar">
 				<nav class="sidebar-nav" aria-label={brandName}>
 					<a href="/" class="nav-item root-item" class:active={pathname === ''} aria-current={pathname === '' ? 'page' : undefined}>
-						<span>{landingTitle}</span>
+						<span class="nav-mark">{landingTitle}</span>
 					</a>
 					<ul class="nav-list">
 						{@render navTree(null, 0)}
@@ -578,8 +584,8 @@
 					class:active={exactActive}
 					class:ancestor={isActive(href) && !exactActive}
 					aria-current={exactActive ? 'page' : undefined}>
-					{#if chapterNumbers.get(p.id)}<span class="chapter-num">{chapterNumbers.get(p.id)}</span>{/if}
-					<span>{p.title}</span>
+					{#if chapterNumbers.get(p.id)}<span class="chapter-num nav-mark">{chapterNumbers.get(p.id)}</span>{/if}
+					<span class:nav-mark={!chapterNumbers.get(p.id)}>{p.title}</span>
 				</a>
 				{#if kids.length}
 					<button
@@ -694,6 +700,7 @@
 	@media (prefers-color-scheme: dark) {
 		.manual-shell.follows-system {
 			--manual-brand: var(--manual-brand-dark);
+			--manual-on-brand: var(--manual-on-brand-dark);
 			--manual-info: #60a5fa;
 			--manual-success: #4ade80;
 			--manual-warning: #fbbf24;
@@ -1011,27 +1018,42 @@
 	/* Chapter numbers: quiet, tabular, aligned as a column */
 	.chapter-num {
 		flex: 0 0 auto;
-		min-width: 1.9em;
-		margin-right: 4px;
+		min-width: 1.5em;
+		margin-right: 14px;
 		color: var(--manual-muted);
 		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
 		font-weight: 400;
 	}
 	.nav-item:hover { color: var(--manual-ink); }
-	/* Current page: ink text with a short brand rule — located, not highlighted */
 	.nav-item.active { color: var(--manual-ink); font-weight: 500; }
-	.nav-item.active::before {
+
+	/* Half-pill state marker, the same as in the admin menu: from the edge of
+	   the sidebar with a flat left end, over the chapter number, or over the
+	   title where there is no number. A tint on hover, brand on the current
+	   page. Only transform and colour change, so the text never moves. */
+	.nav-mark { position: relative; isolation: isolate; transition: color 220ms ease-out; }
+	.nav-mark::before {
 		content: '';
 		position: absolute;
-		left: 0;
+		z-index: -1;
 		top: 50%;
-		width: 2px;
-		height: 14px;
-		border-radius: 1px;
-		background: var(--manual-brand);
-		transform: translateY(-50%);
+		/* 12px item padding + sidebar padding + 21px for each nested level */
+		left: calc(-12px - var(--nav-edge, 0px) - var(--depth, 0) * 21px);
+		right: -6px;
+		height: calc(100% + 8px);
+		min-height: 28px;
+		border-radius: 0 14px 14px 0;
+		background: color-mix(in srgb, var(--manual-brand) 14%, transparent);
+		transform: translate(-100%, -50%);
+		transition: transform 220ms ease-out, background-color 220ms ease-out;
+		pointer-events: none;
 	}
+	.nav-mark:not(.chapter-num)::before { right: -12px; }
+	.nav-item:hover .nav-mark { color: var(--manual-ink); }
+	.nav-item:hover .nav-mark::before { transform: translate(0, -50%); }
+	.nav-item.active .nav-mark { color: var(--manual-on-brand); }
+	.nav-item.active .nav-mark::before { transform: translate(0, -50%); background: var(--manual-brand); }
 	.nav-item.ancestor { color: var(--manual-ink); font-weight: 500; }
 	.root-item { margin-bottom: 8px; padding-right: 12px; color: var(--manual-ink); font-weight: 500; }
 	.nav-toggle {
@@ -1164,6 +1186,7 @@
 		.edit-link span { display: none; }
 		.edit-link { width: 36px; padding: 0; justify-content: center; }
 		.sidebar {
+			--nav-edge: 14px;
 			position: fixed;
 			inset: var(--manual-topbar) auto 0 0;
 			z-index: 55;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import type { PageData } from './$types';
 	import { invalidateAll } from '$app/navigation';
 	import { getLocale } from '$lib/paraglide/runtime';
@@ -116,7 +117,7 @@
 
 	async function copyLink() {
 		if (!magicModal) return;
-		await navigator.clipboard.writeText(magicModal.link);
+		if (!(await copyToClipboard(magicModal.link))) { toast.error(m.copy_failed()); return; }
 		copied = true;
 		setTimeout(() => (copied = false), 2000);
 	}
@@ -157,7 +158,7 @@
 		{ id: 'all' as const, label: m.users_filter_all(), count: users.length },
 		{ id: 'admin' as const, label: 'Admin', count: adminCount },
 		{ id: 'editor' as const, label: 'Editor', count: editorCount },
-		{ id: 'member' as const, label: m.users_stat_one(), count: memberCount },
+		{ id: 'member' as const, label: m.users_role_member(), count: memberCount },
 	]);
 
 	function userCountLabel(n: number): string {
@@ -210,7 +211,7 @@
 						</div>
 						<div class="user-role">
 							<span class="role role-{u.role}">
-								{#if u.role === 'admin'}Admin{:else if u.role === 'editor'}Editor{:else}{m.users_stat_one()}{/if}
+								{#if u.role === 'admin'}Admin{:else if u.role === 'editor'}Editor{:else}{m.users_role_member()}{/if}
 							</span>
 						</div>
 						<span class="user-date">{formatDate(u.createdAt)}</span>

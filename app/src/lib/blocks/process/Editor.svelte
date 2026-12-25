@@ -2,6 +2,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import type { BlockEditorProps } from '../types';
 	import { configArray } from '../_shared/editor';
+	import RowActions from '../_shared/RowActions.svelte';
 
 	const { cfg, onUpdate }: BlockEditorProps = $props();
 
@@ -25,7 +26,7 @@
 				<textarea rows={2} value={step.description} placeholder={m.be_desc_placeholder()}
 					oninput={e => updateProcess(processSteps.map((x, j) => j === i ? { ...x, description: (e.target as HTMLTextAreaElement).value } : x))}></textarea>
 			</div>
-			<button class="btn-ghost sm danger" onclick={() => updateProcess(processSteps.filter((_, j) => j !== i))}>✕</button>
+			<RowActions items={processSteps} index={i} onChange={updateProcess} />
 		</div>
 	{/each}
 	<button class="btn-add" onclick={() => updateProcess([...processSteps, { title: '', description: '' }])}>{m.be_add_step()}</button>

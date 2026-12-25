@@ -16,9 +16,8 @@
 	</label>
 	<label class="field">
 		<span>{m.be_layout()}</span>
-		<select value={str('layout') || 'grid'} onchange={e => setStr(e, 'layout')}>
-			<option value="grid">Grid</option>
-			<option value="masonry">Masonry</option>
+		<select value={str('layout') === 'list' ? 'list' : 'grid'} onchange={e => setStr(e, 'layout')}>
+			<option value="grid">{m.be_layout_grid()}</option>
 			<option value="list">{m.be_list()}</option>
 		</select>
 	</label>

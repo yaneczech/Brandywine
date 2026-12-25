@@ -3,6 +3,7 @@
   saved immediately through /api/webhooks, independent of the settings form.
 -->
 <script lang="ts">
+	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { onMount } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
@@ -90,8 +91,8 @@
 	}
 
 	async function copySecret(hook: Webhook) {
-		await navigator.clipboard.writeText(hook.secret).catch(() => {});
-		toast.success(m.webhooks_secret_copied());
+		if (await copyToClipboard(hook.secret)) toast.success(m.webhooks_secret_copied());
+		else toast.error(m.copy_failed());
 	}
 
 	/** Delivery status wording, inline for en and cs */
