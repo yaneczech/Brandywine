@@ -6,12 +6,20 @@ releases may include breaking changes, listed under **Changed**.
 
 ## Unreleased
 
+## [0.3.1] - 2026-12-25
+
+Update with `./brandywine update`. The database does not change. Recommended
+for everyone on 0.3.0: a block opened from the manual check could open empty,
+and saving it then erased its content.
+
 ### Added
 
 - A website in English and Czech (`site/`), published with GitHub Pages
 
 ### Changed
 
+- The manual menu marks the current page with a small triangle in the text
+  colour instead of a rule in the brand colour
 - The README shows Brandywine's own brand manual; `scripts/demo` no longer needs
   the checkout of another project
 
@@ -45,8 +53,6 @@ releases may include breaking changes, listed under **Changed**.
   Releases and the typography rules match the rest of the admin
 - The release page links to the manual check for problems that do not block
   publishing
-- The manual menu marks the current page with the same half-pill as the admin
-  menu
 
 ## [0.3.0] - 2026-12-25
 
@@ -243,6 +249,7 @@ First public release.
 - The worker's path guard used a different default upload folder than the
   rest of the worker
 
+[0.3.1]: https://github.com/yaneczech/Brandywine/releases/tag/v0.3.1
 [0.3.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.3.0
 [0.2.1]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.1
 [0.2.0]: https://github.com/yaneczech/Brandywine/releases/tag/v0.2.0
