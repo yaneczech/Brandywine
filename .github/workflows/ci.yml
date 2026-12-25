@@ -17,37 +17,23 @@ jobs:
     defaults:
       run:
         working-directory: app
-    # Dedicated, throwaway dependencies for the PostgreSQL unit tests and the
-    # e2e run. Credentials below are local to this job's containers — no
-    # repository secrets are involved.
-    services:
-      postgres:
-        # Docker Hub limits anonymous pulls per address and failed runs with 429;
-        # this is the same official image on Amazon's public registry
-        image: public.ecr.aws/docker/library/postgres:16-alpine
-        env:
-          POSTGRES_USER: brandywine
-          POSTGRES_PASSWORD: brandywine_ci
-          POSTGRES_DB: brandywine
-        ports:
-          - 5432:5432
-        options: >-
-          --tmpfs /var/lib/postgresql/data
-          --health-cmd "pg_isready -U brandywine -d brandywine"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-      redis:
-        image: public.ecr.aws/docker/library/redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
     steps:
       - uses: actions/checkout@v7
+      # Dedicated, throwaway dependencies for the PostgreSQL unit tests and the
+      # e2e run. Credentials below are local to this job's containers — no
+      # repository secrets are involved. Not `services:`, which can only pull
+      # from one registry.
+      - name: Start PostgreSQL and Redis
+        working-directory: .
+        run: |
+          .github/pull-images.sh postgres:16-alpine redis:7-alpine
+          docker run -d --name ci-postgres -p 5432:5432 --tmpfs /var/lib/postgresql/data \
+            -e POSTGRES_USER=brandywine -e POSTGRES_PASSWORD=brandywine_ci -e POSTGRES_DB=brandywine \
+            postgres:16-alpine
+          docker run -d --name ci-redis -p 6379:6379 redis:7-alpine
+          # Over TCP: the image's temporary first-start server only has a socket
+          timeout 60 sh -c 'until docker exec ci-postgres pg_isready -q -h 127.0.0.1 -U brandywine -d brandywine; do sleep 1; done'
+          timeout 60 sh -c 'until docker exec ci-redis redis-cli ping | grep -q PONG; do sleep 1; done'
       - uses: actions/setup-node@v7
         with:
           node-version-file: app/.nvmrc
@@ -188,24 +174,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: app/.nvmrc
-      # Runners share addresses, so any one public registry can refuse a pull
-      # because of its limits. All three serve the same official images.
       - name: Pull the service images
-        run: |
-          pull() {
-            for attempt in 1 2 3; do
-              for registry in public.ecr.aws/docker/library mirror.gcr.io/library docker.io/library; do
-                if docker pull --quiet "$registry/$1"; then
-                  docker tag "$registry/$1" "$1"
-                  return 0
-                fi
-              done
-              sleep $((attempt * 10))
-            done
-            echo "::error::No registry served $1"
-            return 1
-          }
-          for image in postgres:16-alpine redis:7-alpine caddy:2-alpine; do
-            pull "$image"
-          done
+        run: .github/pull-images.sh postgres:16-alpine redis:7-alpine caddy:2-alpine
       - run: node tests/stack/run.mjs --build
