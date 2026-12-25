@@ -36,7 +36,10 @@ export type StyleRow = {
 	id: string; fontId: string | null; name: string; tag: string | null; size: number | null;
 	lineHeight: number | null; tracking: number | null; weight: number | null; order: number;
 };
-export type FontFileRow = { id: string; fontId: string; storagePath: string; format: string; isVariable: boolean | null; fileSize?: number | null };
+export type FontFileRow = {
+	id: string; fontId: string; originalName: string; storagePath: string; format: string; isVariable: boolean | null;
+	axes?: { tag: string; min: number; max: number }[] | null; fileSize?: number | null;
+};
 export type AssetRow = {
 	id: string; filename: string; mime: string; size: number; storagePath: string;
 	thumbnailPath: string | null; folderId: string | null; tags: string[] | null;

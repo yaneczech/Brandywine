@@ -4,17 +4,9 @@
 -->
 <script lang="ts">
 	import type { FontFileRow, FontRow } from '../types';
+	import { fontFaces } from '$lib/manual/font-faces';
 
 	const { fontRows, fontFileRows }: { fontRows: FontRow[]; fontFileRows: FontFileRow[] } = $props();
-
-	function cssQuoted(value: string): string {
-		// Also escape "<" (\x3c): the rules are inlined in a style element
-		return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\x3c/g, '\\3c ').replace(/[\r\n\f]/g, ' ');
-	}
-
-	function uploadFontUrl(storagePath: string): string {
-		return `/uploads/${storagePath.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/')}`;
-	}
 
 	function externalStylesheetUrl(value: string | null): string | null {
 		if (!value) return null;
@@ -26,17 +18,12 @@
 		}
 	}
 
-	const fontFaces = $derived(
-		fontRows.map((font) => {
-			const files = fontFileRows.filter((f) => f.fontId === font.id);
-			if (!files.length) return '';
-			if (font.sourceUrl) return ''; // external URL — injected via <link>
-			const srcs = files.map((f) =>
-				`url('${cssQuoted(uploadFontUrl(f.storagePath))}') format('${cssQuoted(f.format)}')`
-			).join(', ');
-			const weights = (font.weights ?? [400]).filter((weight) => Number.isInteger(weight) && weight >= 1 && weight <= 1000);
-			return weights.map((w) => `@font-face { font-family: '${cssQuoted(font.name)}'; src: ${srcs}; font-weight: ${w}; font-display: swap; }`).join('\n');
-		}).join('\n')
+	const css = $derived(
+		fontRows
+			.filter((font) => !font.sourceUrl) // external URL — injected via <link>
+			.map((font) => fontFaces(font, fontFileRows.filter((f) => f.fontId === font.id)))
+			.filter(Boolean)
+			.join('\n')
 	);
 	const externalStylesheets = $derived(
 		fontRows
@@ -46,9 +33,9 @@
 </script>
 
 <svelte:head>
-	{#if fontFaces}
+	{#if css}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- CSS is generated from escaped, validated font metadata. -->
-		{@html `<style>${fontFaces}</style>`}
+		{@html `<style>${css}</style>`}
 	{/if}
 	{#each externalStylesheets as href (href)}
 		<link rel="stylesheet" {href} />
