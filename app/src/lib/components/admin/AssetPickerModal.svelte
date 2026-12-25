@@ -58,6 +58,9 @@
 	const PAGE_SIZE = 60;
 	let total = $state(0);
 	let loadingMore = $state(false);
+	/** Counted, not derived from the list: a file uploaded meanwhile shifts the pages and one repeats. */
+	let lastPage = $state(0);
+	const remaining = $derived(total - lastPage * PAGE_SIZE);
 	/** Only the answer to the newest request may change the list. */
 	let request = 0;
 
@@ -86,6 +89,7 @@
 			const known = new Set(page === 1 ? [] : assets.map((a) => a.id));
 			assets = [...(page === 1 ? [] : assets), ...(body.data as Asset[]).filter((a) => !known.has(a.id))];
 			total = body.total;
+			lastPage = page;
 		} finally {
 			if (current === request) loading = loadingMore = false;
 		}
@@ -156,10 +160,10 @@
 				</button>
 			{/each}
 		</div>
-		{#if total > assets.length}
+		{#if remaining > 0}
 			<div class="picker-more">
-				<button type="button" class="btn btn-secondary" disabled={loadingMore} aria-busy={loadingMore} onclick={() => loadAssets(Math.floor(assets.length / PAGE_SIZE) + 1)}>
-					{m.assets_load_more({ count: String(Math.min(PAGE_SIZE, total - assets.length)) })}
+				<button type="button" class="btn btn-secondary" disabled={loadingMore} aria-busy={loadingMore} onclick={() => loadAssets(lastPage + 1)}>
+					{m.assets_load_more({ count: String(Math.min(PAGE_SIZE, remaining)) })}
 				</button>
 			</div>
 		{/if}
