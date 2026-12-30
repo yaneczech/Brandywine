@@ -31,7 +31,7 @@
 		"@playwright/test": "^1.66.0",
 		"@sveltejs/adapter-auto": "^7.0.1",
 		"@sveltejs/adapter-node": "^5.5.4",
-		"@sveltejs/kit": "^2.57.0",
+		"@sveltejs/kit": "^3.5.3",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@types/bcryptjs": "^2.4.6",
 		"@typescript-eslint/eslint-plugin": "^8.75.0",
